@@ -121,6 +121,33 @@ class StudentRegistration(NewAccount):
         validate_new_password(value.get_secret_value())
         return value
 
+class ClassCreate(BaseModel):
+    course_name: str = Field(min_length=1, max_length=150)
+    crn: str = Field(pattern=r"^[0-9]{5}$")
+    semester: str = Field(
+        pattern=r"^(Spring|Summer|Fall) (20[0-9]{2}|2100)$"
+    )
+
+
+class ClassRead(ClassCreate):
+    id: int
+    professor_id: int
+
+    model_config = ConfigDict(from_attributes=True)
+
+class RosterStudentRead(BaseModel):
+    id: int
+    name: str
+    email: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+class ClassJoin(BaseModel):
+    crn: str = Field(pattern=r"^[0-9]{5}$")
+    semester: str = Field(
+        pattern=r"^(Spring|Summer|Fall) (20[0-9]{2}|2100)$"
+    )
+
 
 class Login(AuthEmail):
     password: SecretStr = Field(min_length=1, max_length=128)

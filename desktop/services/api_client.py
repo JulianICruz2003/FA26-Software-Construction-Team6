@@ -104,17 +104,24 @@ class ApiClient:
             response.raise_for_status()
             return response.json()
 
-    def create_project(self, name, description, *, deadline=None, team_name=None):
+    def create_project( self, name, description, *, deadline=None, team_name=None, class_id=None ):
+        if class_id is None:
+            endpoint = "/projects"
+        else:
+            endpoint = f"/classes/{class_id}/projects"
+
         with httpx.Client(timeout=5.0) as client:
             response = client.post(
-                f"{self.base_url}/projects",
+                f"{self.base_url}{endpoint}",
+                headers=self._auth_headers(),
                 json={
                     "name": name,
                     "description": description,
                     "deadline": deadline,
-                    "team_name": team_name,
+                    "team_name": team_name
                 }
             )
+
             response.raise_for_status()
             return response.json()
         
@@ -190,5 +197,51 @@ class ApiClient:
                     "account_role": account_role
                 }
             )
+            response.raise_for_status()
+            return response.json()
+
+    def create_class(self, course_name, crn, semester):
+        with httpx.Client(timeout=5.0) as client:
+            response = client.post(
+                f"{self.base_url}/classes",
+                headers=self._auth_headers(),
+                json={
+                    "course_name": course_name,
+                    "crn": crn,
+                    "semester": semester
+                }
+            )
+            response.raise_for_status()
+            return response.json()
+
+    def get_classes(self):
+        with httpx.Client(timeout=5.0) as client:
+            response = client.get(
+                f"{self.base_url}/classes",
+                headers=self._auth_headers()
+            )
+            response.raise_for_status()
+            return response.json()
+
+    def get_class_roster(self, class_id):
+        with httpx.Client(timeout=5.0) as client:
+            response = client.get(
+                f"{self.base_url}/classes/{class_id}/roster",
+                headers=self._auth_headers()
+            )
+            response.raise_for_status()
+            return response.json()
+
+    def join_class(self, crn, semester):
+        with httpx.Client(timeout=5.0) as client:
+            response = client.post(
+                f"{self.base_url}/classes/join",
+                headers=self._auth_headers(),
+                json={
+                    "crn": crn,
+                    "semester": semester
+                }
+            )
+
             response.raise_for_status()
             return response.json()

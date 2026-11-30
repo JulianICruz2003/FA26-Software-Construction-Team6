@@ -1,8 +1,10 @@
 from desktop.pages.dashboard import DashboardPage, FeaturePage
-
+from desktop.pages.student_classes import StudentClassesPage
 
 class StudentDashboard(DashboardPage):
-    def __init__(self, name):
+    def __init__(self, name, api_client):
+        self.api_client = api_client
+
         super().__init__(
             "Student Dashboard",
             name,
@@ -30,13 +32,7 @@ class StudentDashboard(DashboardPage):
 
     def feature_pages(self):
         return {
-            "My Classes": FeaturePage(
-                "My Classes", "Class enrollment and access to class details and projects "
-                "are under development."
-            ),
-            "Join Class": FeaturePage(
-                "Join Class", "Joining a class with an enrollment code is under development."
-            ),
+            "My Classes": StudentClassesPage(self.api_client),
             "My Projects": FeaturePage(
                 "My Projects", "Your personal project list requires project ownership or "
                 "membership filtering. Creating projects within a class is under development."

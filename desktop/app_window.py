@@ -5,14 +5,16 @@ import sys
 import httpx
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QButtonGroup, QHBoxLayout, QMainWindow, QStackedWidget, QWidget,
+    QButtonGroup, QHBoxLayout, QMainWindow, QStackedWidget, QWidget,QDialog
 )
-
+from desktop.dialogs.join_class_dialog import JoinClassDialog
 from desktop.pages.dashboard import FeaturePage
 from desktop.pages.professor_dashboard import ProfessorDashboard
 from desktop.pages.project_workspace import ProjectWorkspacePage
 from desktop.pages.projects import ProjectsPage
 from desktop.pages.student_dashboard import StudentDashboard
+from desktop.pages.professor_classes import MyClassesPage
+from desktop.pages.student_classes import StudentClassesPage
 from desktop.services.api_client import ApiClient
 from desktop.ui import tokens
 from desktop.ui.components import Sidebar, button, text_label
@@ -63,7 +65,7 @@ class MainWindow(QMainWindow):
             self.add_page("Dashboard", dashboard)
             navigation = ("Dashboard",)
         else:
-            dashboard = dashboard_type(user.get("name", ""))
+            dashboard = dashboard_type( user.get("name", ""), self.api_client)
             dashboard.action_requested.connect(self.navigate)
             self.add_page("Dashboard", dashboard)
             for name, page in dashboard.feature_pages().items():
@@ -74,6 +76,7 @@ class MainWindow(QMainWindow):
                 "Join Class" if role == "Student" else "Create Class",
                 lambda: self.navigate("Join Class" if role == "Student" else "Create Class"),
             )
+            
             if role == "Student":
                 navigation = (
                     "Dashboard", "My Classes", "My Projects", "My Tasks",
@@ -89,6 +92,10 @@ class MainWindow(QMainWindow):
                 navigation = (
                     "Dashboard", "My Classes", "Class Projects",
                     "Project Workspace", "Reviews / Progress", "Settings",
+                )
+
+                self.page_by_name["Create Class"].view_button.clicked.connect(
+                    lambda: self.navigate("My Classes")
                 )
         self.dashboard_title = dashboard.title
 
@@ -116,6 +123,9 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(widget)
 
     def navigate(self, name):
+        if name == "Join Class":
+            self.show_join_class()
+            return
         page = self.page_by_name[name]
         self.pages.setCurrentWidget(page)
         sidebar_name = {
@@ -126,6 +136,8 @@ class MainWindow(QMainWindow):
         self.navigation_buttons[sidebar_name].setChecked(True)
         if name == "Shared Projects" and not page.has_loaded:
             page.load_projects()
+        if name == "My Classes" and isinstance( page, (MyClassesPage, StudentClassesPage) ):
+            page.load_classes()
 
     def add_project_pages(self):
         self.project_workspace = ProjectWorkspacePage(self.api_client)
@@ -153,6 +165,22 @@ class MainWindow(QMainWindow):
             return
         self.navigate("Project Workspace")
         self.project_workspace.tabs.setCurrentWidget(self.project_workspace.tasks_tab)
+
+    def show_join_class(self):
+        if (self.current_user or {}).get("account_role") != "Student":
+            return
+
+        # Navigate to My Classes before opening the dialog
+        self.navigate("My Classes")
+
+        dialog = JoinClassDialog(self.api_client, self)
+
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.navigate("My Classes")
+
+            self.page_by_name["My Classes"].status.setText(
+                f"Successfully joined {dialog.joined_course['course_name']}."
+            )
 
     def build_settings(self):
         page = FeaturePage("Settings", "Check the connection to the API and database.")

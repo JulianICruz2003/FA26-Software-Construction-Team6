@@ -116,13 +116,32 @@ class ProjectsPage(QWidget):
         self.filter_projects(self.search.text())
 
     def create_project(self):
-        dialog = CreateProjectDialog(self)
+        try:
+            classes = self.api_client.get_classes()
+
+        except httpx.HTTPError:
+            QMessageBox.warning(
+                self,
+                "Classes Unavailable",
+                "Could not retrieve classes. You can still create a standalone project."
+            )
+
+            classes = []
+
+        dialog = CreateProjectDialog(self, classes=classes)
+
         if dialog.exec() == QDialog.DialogCode.Accepted:
             try:
                 self.api_client.create_project(**dialog.get_data())
+
             except httpx.HTTPError as error:
-                QMessageBox.warning(self, "Save Failed", f"Could not save project:\n{error}")
+                QMessageBox.warning(
+                    self,
+                    "Save Failed",
+                    f"Could not save project:\n{error}"
+                )
                 return
+
             self.load_projects()
 
     def open_current_project(self):

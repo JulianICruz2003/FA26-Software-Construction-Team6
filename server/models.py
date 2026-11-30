@@ -17,6 +17,7 @@ class Project(Base):
     __tablename__ = "projects"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    class_id: Mapped[int | None] = mapped_column( ForeignKey("classes.id", name="fk_projects_class_id"), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str] = mapped_column(String(500), default="", nullable=False)
     deadline: Mapped[date | None] = mapped_column(Date)
@@ -111,4 +112,46 @@ class ProjectMembership(Base):
         String(30),
         nullable=False,
         default="Member"
+    )
+
+class CourseClass(Base):
+    __tablename__ = "classes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    professor_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False
+    )
+
+    crn: Mapped[str] = mapped_column(
+        String(10),
+        nullable=False
+    )
+
+    course_name: Mapped[str] = mapped_column(
+        String(150),
+        nullable=False
+    )
+
+    semester: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("crn", "semester"),
+    )
+
+class ClassRoster(Base):
+    __tablename__ = "class_roster"
+
+    class_id: Mapped[int] = mapped_column(
+        ForeignKey("classes.id"),
+        primary_key=True
+    )
+
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        primary_key=True
     )

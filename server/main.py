@@ -6,6 +6,7 @@ from server.routes.auth import router as auth_router
 from server.routes.projects import router as projects_router
 from server.routes.teams import router as teams_router
 from server.routes.users import router as users_router
+from server.routes.classes import router as classes_router
 
 from server.database import get_engine
 
@@ -17,6 +18,7 @@ app.include_router(tasks_router)
 app.include_router(teams_router)
 app.include_router(users_router)
 app.include_router(auth_router)
+app.include_router(classes_router)
 
 
 @app.get("/health")
