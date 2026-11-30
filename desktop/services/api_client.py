@@ -99,7 +99,8 @@ class ApiClient:
     def get_projects(self):
         with httpx.Client(timeout=5.0) as client:
             response = client.get(
-                f"{self.base_url}/projects"
+                f"{self.base_url}/projects",
+                headers=self._auth_headers(),
             )
             response.raise_for_status()
             return response.json()
@@ -129,7 +130,8 @@ class ApiClient:
     def get_tasks(self, project_id):
         with httpx.Client(timeout=5.0) as client:
             response = client.get(
-                f"{self.base_url}/projects/{project_id}/tasks"
+                f"{self.base_url}/projects/{project_id}/tasks",
+                headers=self._auth_headers(),
             )
             response.raise_for_status()
             return response.json()
@@ -138,6 +140,7 @@ class ApiClient:
         with httpx.Client(timeout=5.0) as client:
             response = client.post(
                 f"{self.base_url}/projects/{project_id}/tasks",
+                headers=self._auth_headers(),
                 json={"title": title}
             )
             response.raise_for_status()
@@ -147,6 +150,7 @@ class ApiClient:
         with httpx.Client(timeout=5.0) as client:
             response = client.patch(
                 f"{self.base_url}/projects/{project_id}/tasks/{task_id}",
+                headers=self._auth_headers(),
                 json={"is_complete": is_complete}
             )
             response.raise_for_status()
@@ -163,7 +167,8 @@ class ApiClient:
     def get_team_members(self, project_id):
         with httpx.Client(timeout=5.0) as client:
             response = client.get(
-                f"{self.base_url}/projects/{project_id}/members"
+                f"{self.base_url}/projects/{project_id}/members",
+                headers=self._auth_headers(),
             )
             response.raise_for_status()
             return response.json()
@@ -172,6 +177,7 @@ class ApiClient:
         with httpx.Client(timeout=5.0) as client:
             response = client.post(
                 f"{self.base_url}/projects/{project_id}/members",
+                headers=self._auth_headers(),
                 json={
                     "user_id": user_id,
                     "project_role": project_role
@@ -183,7 +189,8 @@ class ApiClient:
     def remove_team_member(self, project_id, membership_id):
         with httpx.Client(timeout=5.0) as client:
             response = client.delete(
-                f"{self.base_url}/projects/{project_id}/members/{membership_id}"
+                f"{self.base_url}/projects/{project_id}/members/{membership_id}",
+                headers=self._auth_headers(),
             )
             response.raise_for_status()
 

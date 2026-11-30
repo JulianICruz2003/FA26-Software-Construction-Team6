@@ -1,7 +1,11 @@
+from html import escape
+
 import httpx
 
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QWidget
+from PySide6.QtWidgets import (
+    QComboBox, QDialog, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QWidget,
+)
 
 from desktop.dialogs.create_project import CreateProjectDialog
 from desktop.ui import tokens
@@ -12,13 +16,15 @@ from desktop.ui.layouts import vertical_layout
 class ProjectsPage(QWidget):
     project_opened = Signal(dict)
 
-    def __init__(self, api_client, *, load_on_init=True):
+    def __init__(self, api_client, *, personal=False, load_on_init=True):
         super().__init__()
         self.api_client = api_client
+        self.personal = personal
         self.has_loaded = False
         self.load_failed = False
         layout = vertical_layout(self)
-        layout.addWidget(PageHeader("Shared Projects", "Browse projects shared across accounts or create a standalone project."))
+        title = "My Projects" if personal else "Projects"
+        layout.addWidget(PageHeader(title))
 
         toolbar = QHBoxLayout()
         toolbar.setSpacing(tokens.SM)
@@ -29,6 +35,16 @@ class ProjectsPage(QWidget):
         self.create_button = button("New Project", "primary")
         self.refresh_button = button("Refresh")
         self.refresh_button.clicked.connect(self.load_projects)
+        self.class_filter = QComboBox()
+        self.class_filter.setAccessibleName("Filter projects by class")
+        self.class_filter.addItem("All classes and standalone projects", "all")
+        self.class_filter.addItem("Standalone projects", None)
+        self.class_filter.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.class_filter.setMinimumContentsLength(16)
+        layout.addWidget(self.class_filter)
+
         toolbar.addWidget(self.search, 1)
         toolbar.addWidget(self.refresh_button)
         toolbar.addWidget(self.create_button)
@@ -39,10 +55,11 @@ class ProjectsPage(QWidget):
         self.project_list = QListWidget()
         self.project_list.setProperty("uiSurface", "projects")
         self.project_list.setSpacing(tokens.XS)
-        self.project_list.setAccessibleName("Shared projects")
+        self.project_list.setAccessibleName(title)
         layout.addWidget(self.project_list, 1)
 
         self.search.textChanged.connect(self.filter_projects)
+        self.class_filter.currentIndexChanged.connect(self.filter_projects)
         self.create_button.clicked.connect(self.create_project)
         self.project_list.itemDoubleClicked.connect(self.open_selected_project)
         self.project_list.itemSelectionChanged.connect(self.refresh_selection)
@@ -82,44 +99,86 @@ class ProjectsPage(QWidget):
             if card is not None:
                 set_style_property(card, "uiSelected", item.isSelected())
 
-    def filter_projects(self, text):
+    def filter_projects(self):
+        query = self.search.text().strip().casefold()
+        selected_class = self.class_filter.currentData()
         matches = 0
         for row in range(self.project_list.count()):
             item = self.project_list.item(row)
-            visible = text.casefold() in item.text().casefold()
+            project = item.data(Qt.ItemDataRole.UserRole)
+            course = project.get("course") or {}
+            searchable = (
+                project["name"], project.get("description"), project.get("team_name"),
+                course.get("course_name"), course.get("crn"), course.get("semester"),
+            )
+            matches_class = selected_class == "all" or selected_class == project.get("class_id")
+            visible = matches_class and any(query in value.casefold() for value in searchable if value)
             item.setHidden(not visible)
             matches += visible
         if self.has_loaded and not self.load_failed:
-            message = "No projects match your search." if self.project_list.count() else "No shared projects yet."
+            empty = "You have no personal projects yet." if self.personal else "No projects available yet."
+            no_match = (
+                "No projects match your search." if selected_class == "all"
+                else "No projects match your filters."
+            )
+            message = no_match if self.project_list.count() else empty
             self.load_status.set_feedback(message, "info")
             self.load_status.setVisible(not matches)
 
     def load_projects(self):
+        self.load_status.set_feedback("Loading projects…", "info")
+        self.load_status.show()
+        self.load_status.repaint()
+        self.project_list.clear()
         try:
             projects = self.api_client.get_projects()
         except (httpx.HTTPError, ValueError):
             self.load_failed = True
-            self.load_status.set_feedback("Could not load shared projects. Select Refresh to retry.", "error")
+            self.load_status.set_feedback("Could not load projects. Select Refresh to retry.", "error")
             self.load_status.show()
             return
 
         self.has_loaded = True
         self.load_failed = False
-        self.project_list.clear()
+        selected_class = self.class_filter.currentData()
+        courses = {}
+        for project in projects:
+            course = project.get("course")
+            if course:
+                courses[course["id"]] = (
+                    f"{course['course_name']} · {course['semester']} · CRN {course['crn']}"
+                )
+
+        self.class_filter.blockSignals(True)
+        while self.class_filter.count() > 2:
+            self.class_filter.removeItem(2)
+        for class_id, label in sorted(courses.items(), key=lambda entry: entry[1].casefold()):
+            self.class_filter.addItem(label, class_id)
+        self.class_filter.setCurrentIndex(max(0, self.class_filter.findData(selected_class)))
+        self.class_filter.blockSignals(False)
+
         for project in projects:
             item = QListWidgetItem(project["name"], self.project_list)
             item.setData(Qt.ItemDataRole.UserRole, project)
+            detail = [courses.get(project.get("class_id"), "Standalone")]
+            if project.get("team_name"):
+                detail.append(project["team_name"])
+            if project.get("deadline"):
+                detail.append(f"Due {project['deadline']}")
+            description = project.get("description") or ""
+            item.setToolTip(f"<p>{escape(description or project['name'])}</p>")
+            item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, " · ".join(detail + [description]))
             self.project_list.setItemWidget(item, ProjectCard(
-                project["name"], project.get("description") or "", project.get("team_name") or "",
+                project["name"], description, " · ".join(detail),
             ))
         self.resize_cards()
-        self.filter_projects(self.search.text())
+        self.filter_projects()
 
     def create_project(self):
         try:
             classes = self.api_client.get_classes()
 
-        except httpx.HTTPError:
+        except (httpx.HTTPError, ValueError):
             QMessageBox.warning(
                 self,
                 "Classes Unavailable",

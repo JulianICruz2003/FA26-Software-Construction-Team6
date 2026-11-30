@@ -17,7 +17,7 @@ class CreateProjectDialog(QDialog):
     def __init__(self, parent=None, *, classes=()):
         super().__init__(parent)
 
-        layout, form = dialog_form(self, "Create New Project", "Set a name and deadline for your standalone project.")
+        layout, form = dialog_form(self, "Create New Project", "Create a standalone project or choose an associated class.")
 
         # Project name
         self.project_name = QLineEdit()
@@ -39,10 +39,12 @@ class CreateProjectDialog(QDialog):
         self.team_name.setPlaceholderText("Optional team name")
         self.team_name.setMaxLength(120)
 
-       
-
         # Associated class
         self.class_selector = QComboBox()
+        self.class_selector.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.class_selector.setMinimumContentsLength(20)
         self.class_selector.addItem("None - Standalone Project", None)
 
         for course in classes:

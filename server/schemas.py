@@ -21,6 +21,15 @@ class ProjectCreate(BaseModel):
         return value
 
 
+class ProjectCourseRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    course_name: str
+    crn: str
+    semester: str
+
+
 class ProjectRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -29,6 +38,8 @@ class ProjectRead(BaseModel):
     description: str
     deadline: date | None
     team_name: str | None
+    class_id: int | None
+    course: ProjectCourseRead | None
 
 
 class TaskCreate(BaseModel):
