@@ -8,6 +8,7 @@ from desktop.app_window import MainWindow
 from desktop.dialogs.login_dialog import LoginDialog
 from desktop.pages.professor_dashboard import ProfessorDashboard
 from desktop.pages.student_dashboard import StudentDashboard
+from desktop.dialogs.join_class_dialog import JoinClassDialog
 
 
 @pytest.mark.parametrize(
@@ -19,7 +20,7 @@ from desktop.pages.student_dashboard import StudentDashboard
             ("Dashboard", "My Classes", "My Projects", "My Tasks", "Project Workspace", "Settings"),
             {
                 "View My Classes": "My Classes",
-                "Join Class": "Join Class",
+                "Join Class": "My Classes",
                 "View My Projects": "My Projects",
                 "View My Tasks": "My Tasks",
             },
@@ -37,9 +38,21 @@ from desktop.pages.student_dashboard import StudentDashboard
         ),
     ],
 )
-def test_login_dashboard_navigation(qt_widget, role, dashboard_type, navigation, actions):
+def test_login_dashboard_navigation(qt_widget, role, dashboard_type, navigation, actions, monkeypatch):
     api = Mock()
+    api.get_classes.return_value = []
+    api.get_class_projects.return_value = []
+    api.get_class_roster.return_value = []
     api.get_current_user.return_value = {"name": "Alex Morgan", "account_role": role}
+    join_dialog_exec = Mock(
+        return_value=QDialog.DialogCode.Rejected
+    )
+
+    monkeypatch.setattr(
+        JoinClassDialog,
+        "exec",
+        join_dialog_exec
+    )
     dialog = qt_widget(LoginDialog, api)
     dialog.email_input.setText("alex@example.com")
     dialog.password_input.setText("a long enough password")
@@ -63,6 +76,10 @@ def test_login_dashboard_navigation(qt_widget, role, dashboard_type, navigation,
         assert window.pages.currentWidget() is window.page_by_name[destination]
         assert window.page_by_name[destination].status.text()
 
+    if role == "Student":
+        join_dialog_exec.assert_called_once()
+    else:
+        join_dialog_exec.assert_not_called()
     api.get_projects.assert_not_called()
     api.get_tasks.assert_not_called()
 

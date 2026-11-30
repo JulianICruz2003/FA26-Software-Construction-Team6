@@ -53,13 +53,25 @@ def test_desktop_submits_and_displays_all_project_fields(qt_widget, monkeypatch)
     }
 
     def handle_request(request):
+
+        # Return available classes for the dropdown
+        if request.url.path == "/classes":
+            assert request.method == "GET"
+            return httpx.Response(200, json=[])
+
         assert request.url.path == "/projects"
+
         if request.method == "POST":
             payload = json.loads(request.content)
+
             assert payload == expected
+
             projects.append({"id": 1, **payload})
+
             return httpx.Response(201, json=projects[-1])
+
         assert request.method == "GET"
+
         return httpx.Response(200, json=projects)
 
     def fill_form(dialog):
