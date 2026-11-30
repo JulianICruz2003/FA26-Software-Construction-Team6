@@ -253,12 +253,16 @@ assigned loopback port, applies Alembic migrations, and removes the container
 after the run. It uses a temporary data volume and does not use the development
 database or its credentials. GitHub Actions enables the integration suite.
 
+## GUI design system
+
+See the [GUI design system guide](docs/gui-design-system.md) for shared components, layout conventions, and contributor examples. Run `python -m examples.component_gallery` for the backend-free gallery, or `python -m examples.example_page` for a minimal runnable page.
+
 ## Building installable desktop software
 
 Run on the operating system **you want to distribute for**:
 
 ```bash
-python -m PyInstaller --name MinerProjectHub --windowed --onedir desktop/main.py
+python -m PyInstaller --name MinerProjectHub --windowed --onedir --add-data "desktop/ui/styles.qss:desktop/ui" desktop/main.py
 ```
 
 The output goes to `dist/`. Windows builds must be produced on Windows; macOS builds on macOS. Distributing an executable does **not** deploy the server, and production clients must be configured with a reachable HTTPS API endpoint. Code signing/notarization may be required for smooth installation on users' systems.
