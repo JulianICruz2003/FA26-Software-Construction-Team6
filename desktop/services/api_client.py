@@ -192,3 +192,35 @@ class ApiClient:
             )
             response.raise_for_status()
             return response.json()
+
+    def create_class(self, course_name, crn, semester):
+        with httpx.Client(timeout=5.0) as client:
+            response = client.post(
+                f"{self.base_url}/classes",
+                headers=self._auth_headers(),
+                json={
+                    "course_name": course_name,
+                    "crn": crn,
+                    "semester": semester
+                }
+            )
+            response.raise_for_status()
+            return response.json()
+
+    def get_classes(self):
+        with httpx.Client(timeout=5.0) as client:
+            response = client.get(
+                f"{self.base_url}/classes",
+                headers=self._auth_headers()
+            )
+            response.raise_for_status()
+            return response.json()
+
+    def get_class_roster(self, class_id):
+        with httpx.Client(timeout=5.0) as client:
+            response = client.get(
+                f"{self.base_url}/classes/{class_id}/roster",
+                headers=self._auth_headers()
+            )
+            response.raise_for_status()
+            return response.json()

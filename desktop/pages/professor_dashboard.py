@@ -1,8 +1,11 @@
 from desktop.pages.dashboard import DashboardPage, FeaturePage
-
+from desktop.pages.create_class import CreateClassPage
+from desktop.pages.my_classes import MyClassesPage
 
 class ProfessorDashboard(DashboardPage):
-    def __init__(self, name):
+    def __init__(self, name, api_client):
+        self.api_client = api_client
+
         super().__init__(
             "Professor Dashboard",
             name,
@@ -29,13 +32,9 @@ class ProfessorDashboard(DashboardPage):
 
     def feature_pages(self):
         return {
-            "My Classes": FeaturePage(
-                "My Classes", "Class management is under development. This area will show "
-                "your courses, course identifiers, enrollment rosters, and project counts."
-            ),
-            "Create Class": FeaturePage(
-                "Create Class", "Class creation is under development."
-            ),
+            "My Classes": MyClassesPage(self.api_client),
+            "Create Class": CreateClassPage(self.api_client),
+
             "Class Projects": FeaturePage(
                 "Class Projects", "Class project lists require class ownership and project "
                 "authorization. Select a class here when those features become available."

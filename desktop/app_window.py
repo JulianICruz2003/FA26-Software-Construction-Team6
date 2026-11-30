@@ -13,6 +13,7 @@ from desktop.pages.professor_dashboard import ProfessorDashboard
 from desktop.pages.project_workspace import ProjectWorkspacePage
 from desktop.pages.projects import ProjectsPage
 from desktop.pages.student_dashboard import StudentDashboard
+from desktop.pages.my_classes import MyClassesPage
 from desktop.services.api_client import ApiClient
 from desktop.ui import tokens
 from desktop.ui.components import Sidebar, button, text_label
@@ -63,7 +64,7 @@ class MainWindow(QMainWindow):
             self.add_page("Dashboard", dashboard)
             navigation = ("Dashboard",)
         else:
-            dashboard = dashboard_type(user.get("name", ""))
+            dashboard = dashboard_type( user.get("name", ""), self.api_client)
             dashboard.action_requested.connect(self.navigate)
             self.add_page("Dashboard", dashboard)
             for name, page in dashboard.feature_pages().items():
@@ -73,6 +74,9 @@ class MainWindow(QMainWindow):
             self.page_by_name["My Classes"].add_action(
                 "Join Class" if role == "Student" else "Create Class",
                 lambda: self.navigate("Join Class" if role == "Student" else "Create Class"),
+            )
+            self.page_by_name["Create Class"].view_button.clicked.connect(
+                lambda: self.navigate("My Classes")
             )
             if role == "Student":
                 navigation = (
@@ -126,6 +130,8 @@ class MainWindow(QMainWindow):
         self.navigation_buttons[sidebar_name].setChecked(True)
         if name == "Shared Projects" and not page.has_loaded:
             page.load_projects()
+        if name == "My Classes" and isinstance(page, MyClassesPage):
+            page.load_classes()
 
     def add_project_pages(self):
         self.project_workspace = ProjectWorkspacePage(self.api_client)

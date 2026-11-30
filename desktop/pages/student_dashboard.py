@@ -2,7 +2,9 @@ from desktop.pages.dashboard import DashboardPage, FeaturePage
 
 
 class StudentDashboard(DashboardPage):
-    def __init__(self, name):
+    def __init__(self, name, api_client):
+        self.api_client = api_client
+        
         super().__init__(
             "Student Dashboard",
             name,

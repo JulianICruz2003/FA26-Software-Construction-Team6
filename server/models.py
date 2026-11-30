@@ -112,3 +112,45 @@ class ProjectMembership(Base):
         nullable=False,
         default="Member"
     )
+
+class CourseClass(Base):
+    __tablename__ = "classes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    professor_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False
+    )
+
+    crn: Mapped[str] = mapped_column(
+        String(10),
+        nullable=False
+    )
+
+    course_name: Mapped[str] = mapped_column(
+        String(150),
+        nullable=False
+    )
+
+    semester: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("crn", "semester"),
+    )
+
+class ClassRoster(Base):
+    __tablename__ = "class_roster"
+
+    class_id: Mapped[int] = mapped_column(
+        ForeignKey("classes.id"),
+        primary_key=True
+    )
+
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        primary_key=True
+    )

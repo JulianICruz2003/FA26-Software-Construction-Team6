@@ -41,19 +41,16 @@ QPushButton:disabled, QPushButton[uiVariant]:disabled {
 }
 QPushButton:focus, QPushButton[uiVariant]:focus { border-color: $focus; }
 QPushButton[uiVariant="nav"]:focus { border-color: $accent; }
-QLineEdit, QTextEdit, QComboBox, QDateEdit {
-    background: $surface; color: $text; border: ${border_width}px solid $control_border;
-    border-radius: ${radius}px; padding: ${sm}px;
-    selection-background-color: $info_bg; selection-color: $navy;
-}
-QLineEdit:hover, QTextEdit:hover, QComboBox:hover, QDateEdit:hover { border-color: $muted; }
-QLineEdit:focus, QTextEdit:focus, QComboBox:focus, QDateEdit:focus {
-    border: ${focus_width}px solid $focus; padding: ${focus_padding}px;
-}
-QLineEdit:disabled, QTextEdit:disabled, QComboBox:disabled, QDateEdit:disabled {
-    background: $disabled; color: $disabled_text;
-}
-QLineEdit[uiInvalid="true"], QTextEdit[uiInvalid="true"] { border-color: $error; }
+QLineEdit, QTextEdit, QComboBox, QDateEdit, QSpinBox {
+    background: $surface; color: $text; 
+    border: ${border_width}px solid $control_border; border-radius: ${radius}px; 
+    padding: ${sm}px; selection-background-color: $info_bg; selection-color: $navy; }
+QLineEdit:hover, QTextEdit:hover, QComboBox:hover,
+QDateEdit:hover, QSpinBox:hover { border-color: $muted;}
+QLineEdit:focus, QTextEdit:focus, QComboBox:focus,
+QDateEdit:focus, QSpinBox:focus { border: ${focus_width}px solid $focus; padding: ${focus_padding}px;}
+QLineEdit:disabled, QTextEdit:disabled, QComboBox:disabled,
+QDateEdit:disabled, QSpinBox:disabled { background: $disabled; color: $disabled_text;}
 QLabel[uiTone] { padding: ${xs}px ${sm}px; border-radius: ${radius}px; }
 QLabel[uiTone="info"] { color: $info; background: $info_bg; }
 QLabel[uiTone="success"] { color: $success; background: $success_bg; }
