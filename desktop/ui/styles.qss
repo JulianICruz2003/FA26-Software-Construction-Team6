@@ -1,0 +1,89 @@
+QMainWindow, QDialog, QWidget[uiSurface="canvas"] { background: $canvas; }
+QLabel { color: $text; }
+QLabel[uiText="title"] { font-size: ${title}px; font-weight: 700; color: $navy; }
+QLabel[uiText="section"] { font-size: ${section}px; font-weight: 650; color: $navy; }
+QLabel[uiText="muted"] { color: $muted; }
+QLabel[uiText="small"] { color: $muted; font-size: ${small}px; }
+QLabel[uiText="brand"] { color: $navy; font-weight: 700; }
+QFrame[uiSurface="card"] {
+    background: $surface; border: ${border_width}px solid $border; border-radius: ${card_radius}px;
+}
+QFrame[uiSurface="sidebar"] { background: $navy; }
+QFrame[uiSurface="sidebar"] QLabel { color: $surface; }
+QFrame[uiSurface="sidebar"] QLabel[uiText="small"] { color: $nav_secondary; }
+QFrame[uiSurface="sidebar"] QLabel[uiText="brand"] { color: $accent; font-size: ${section}px; }
+QScrollArea[uiSurface="canvas"] { border: none; }
+QPushButton {
+    background: $surface; color: $navy;
+    border: ${border_width}px solid $control_border; border-radius: ${radius}px;
+    padding: ${sm}px ${md}px; font-weight: 600;
+}
+QPushButton:hover { background: $hover; }
+QPushButton:pressed { background: $pressed; }
+QPushButton[uiVariant="primary"] { background: $navy; color: $surface; border-color: $navy; }
+QPushButton[uiVariant="primary"]:hover { background: $nav_hover; }
+QPushButton[uiVariant="primary"]:pressed { background: $nav_selected; }
+QPushButton[uiVariant="text"] { background: transparent; border-color: transparent; color: $focus; }
+QPushButton[uiVariant="text"]:hover { background: $hover; }
+QPushButton[uiVariant="text"]:pressed { background: $pressed; }
+QPushButton[uiVariant="danger"] { color: $error; }
+QPushButton[uiVariant="danger"]:hover { background: $error_bg; }
+QPushButton[uiVariant="danger"]:pressed { background: $danger_pressed; color: $surface; }
+QPushButton[uiVariant="nav"] {
+    color: $surface; background: transparent; text-align: left;
+    border-color: transparent; border-left: ${selection_width}px solid transparent;
+}
+QPushButton[uiVariant="nav"]:hover { background: $nav_hover; }
+QPushButton[uiVariant="nav"]:pressed { background: $nav_selected; }
+QPushButton[uiVariant="nav"]:checked { background: $nav_selected; border-left-color: $accent; }
+QPushButton:disabled, QPushButton[uiVariant]:disabled {
+    background: $disabled; color: $disabled_text; border-color: $border;
+}
+QPushButton:focus, QPushButton[uiVariant]:focus { border-color: $focus; }
+QPushButton[uiVariant="nav"]:focus { border-color: $accent; }
+QLineEdit, QTextEdit, QComboBox, QDateEdit {
+    background: $surface; color: $text; border: ${border_width}px solid $control_border;
+    border-radius: ${radius}px; padding: ${sm}px;
+    selection-background-color: $info_bg; selection-color: $navy;
+}
+QLineEdit:hover, QTextEdit:hover, QComboBox:hover, QDateEdit:hover { border-color: $muted; }
+QLineEdit:focus, QTextEdit:focus, QComboBox:focus, QDateEdit:focus {
+    border: ${focus_width}px solid $focus; padding: ${focus_padding}px;
+}
+QLineEdit:disabled, QTextEdit:disabled, QComboBox:disabled, QDateEdit:disabled {
+    background: $disabled; color: $disabled_text;
+}
+QLineEdit[uiInvalid="true"], QTextEdit[uiInvalid="true"] { border-color: $error; }
+QLabel[uiTone] { padding: ${xs}px ${sm}px; border-radius: ${radius}px; }
+QLabel[uiTone="info"] { color: $info; background: $info_bg; }
+QLabel[uiTone="success"] { color: $success; background: $success_bg; }
+QLabel[uiTone="warning"] { color: $warning; background: $warning_bg; }
+QLabel[uiTone="error"] { color: $error; background: $error_bg; }
+QTableView, QListView {
+    background: $surface; alternate-background-color: $canvas; color: $text;
+    border: ${border_width}px solid $border; border-radius: ${radius}px;
+    gridline-color: $border; selection-background-color: $info_bg; selection-color: $navy;
+}
+QTableView:focus, QListView:focus { border-color: $focus; }
+QListWidget[uiSurface="projects"] { background: transparent; border: none; }
+QListWidget[uiSurface="projects"]:focus { border: ${border_width}px solid $focus; }
+QHeaderView::section {
+    background: $canvas; color: $muted; padding: ${sm}px;
+    border: none; border-bottom: ${border_width}px solid $border; font-weight: 600;
+}
+QTabWidget::pane { background: $surface; border: ${border_width}px solid $border; border-radius: ${radius}px; }
+QTabBar::tab {
+    background: $canvas; color: $muted; padding: ${sm}px ${md}px;
+    border-bottom: ${focus_width}px solid transparent;
+}
+QTabBar::tab:hover { background: $hover; }
+QTabBar::tab:selected { background: $surface; color: $navy; border-bottom-color: $accent; font-weight: 600; }
+QTabBar::tab:focus { border: ${border_width}px solid $focus; }
+QProgressBar {
+    background: $hover; color: $navy; border: ${border_width}px solid $border;
+    border-radius: ${radius}px; text-align: center;
+}
+QProgressBar::chunk { background: $accent; border-radius: ${radius}px; }
+QFrame[uiSurface="card"][uiSelected="true"] { background: $info_bg; border-color: $focus; }
+QLabel[uiValidation="success"] { color: $success; }
+QLabel[uiValidation="error"] { color: $error; }

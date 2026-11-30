@@ -1,12 +1,11 @@
 
 from pathlib import Path
 
+from PySide6.QtCore import Qt
+
 from PySide6.QtWidgets import (
     QWidget,
-    QVBoxLayout,
     QHBoxLayout,
-    QLabel,
-    QPushButton,
     QFileDialog,
     QTableWidget,
     QTableWidgetItem,
@@ -15,25 +14,26 @@ from PySide6.QtWidgets import (
 )
 
 
+from desktop.ui import tokens
+from desktop.ui.components import PageHeader, button, text_label
+from desktop.ui.layouts import vertical_layout
+
+
 class FilesTab(QWidget):
     def __init__(self):
         super().__init__()
 
-        layout = QVBoxLayout(self)
+        layout = vertical_layout(self, margin=tokens.LG, spacing=tokens.MD)
 
-        # Page heading
-        title = QLabel("Project Files")
-        title.setObjectName("heading")
-        layout.addWidget(title)
-
-        self.project_label = QLabel("No project selected")
+        layout.addWidget(PageHeader("Project Files", level="section"))
+        self.project_label = text_label("No project selected", "muted")
         layout.addWidget(self.project_label)
 
         # File controls
         toolbar = QHBoxLayout()
 
-        self.add_button = QPushButton("Add Files")
-        self.remove_button = QPushButton("Remove Selected")
+        self.add_button = button("Add Files", "primary")
+        self.remove_button = button("Remove Selected", "danger")
 
         toolbar.addWidget(self.add_button)
         toolbar.addWidget(self.remove_button)
@@ -43,6 +43,11 @@ class FilesTab(QWidget):
 
         # File table
         self.file_table = QTableWidget()
+        self.file_table.setAccessibleName("Project Files")
+        self.file_table.setAlternatingRowColors(True)
+        self.file_table.setShowGrid(False)
+        self.file_table.verticalHeader().setVisible(False)
+        self.file_table.verticalHeader().setDefaultSectionSize(tokens.ROW)
         self.file_table.setColumnCount(3)
 
         self.file_table.setHorizontalHeaderLabels([
@@ -70,7 +75,7 @@ class FilesTab(QWidget):
         layout.addWidget(self.file_table)
 
         # File count
-        self.file_count = QLabel("0 local files selected")
+        self.file_count = text_label("Files stay on this device.", "muted")
         layout.addWidget(self.file_count)
 
         # Track selected file paths
@@ -103,7 +108,7 @@ class FilesTab(QWidget):
             self.file_table.insertRow(row)
 
             name_item = QTableWidgetItem(path.name)
-            name_item.setData(256, file_path)
+            name_item.setData(Qt.ItemDataRole.UserRole, file_path)
 
             file_type = path.suffix or "File"
             size = f"{size_bytes / 1024:.1f} KB"
@@ -129,7 +134,7 @@ class FilesTab(QWidget):
 
         for row in rows:
             item = self.file_table.item(row, 0)
-            self.selected_paths.discard(item.data(256))
+            self.selected_paths.discard(item.data(Qt.ItemDataRole.UserRole))
             self.file_table.removeRow(row)
 
         self.update_file_count()
@@ -137,7 +142,7 @@ class FilesTab(QWidget):
     def update_file_count(self):
         count = self.file_table.rowCount()
         self.file_count.setText(
-            f"{count} local files selected (not uploaded)"
+            f"{count} local files selected · Files stay on this device."
         )
 
     def set_project(self, project):

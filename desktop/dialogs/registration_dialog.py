@@ -4,15 +4,15 @@ import httpx
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,
-    QFormLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
-    QPushButton,
     QVBoxLayout,
 )
 
-from desktop.dialogs.auth_style import AUTH_DIALOG_STYLE
+from desktop.ui import tokens
+from desktop.ui.components import FeedbackLabel, PageHeader, button, set_style_property, text_label
+from desktop.ui.layouts import form_layout, vertical_layout
 from shared.registration import (
     EMAIL_DOMAIN_ERROR,
     PASSWORD_ERROR,
@@ -39,9 +39,9 @@ PASSWORD_REQUIREMENTS = (
 
 
 def set_validation_feedback(label, message, satisfied):
-    icon, color = ("✓", "#187044") if satisfied else ("✕", "#b42318")
+    icon, tone = ("✓", "success") if satisfied else ("✕", "error")
     label.setText(f"{icon}  {message}")
-    label.setStyleSheet(f"color: {color};")
+    set_style_property(label, "uiValidation", tone)
 
 
 class RegistrationDialog(QDialog):
@@ -50,17 +50,13 @@ class RegistrationDialog(QDialog):
         self.api_client = api_client
         self.registered_email = None
         self.setWindowTitle("Create Account - Miner Project Hub")
-        self.setMinimumWidth(460)
-        self.setStyleSheet(AUTH_DIALOG_STYLE)
+        self.setMinimumWidth(tokens.AUTH_WIDTH)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(28, 26, 28, 26)
-        layout.setSpacing(14)
-        heading = QLabel("Create your student account")
-        heading.setObjectName("heading")
-        layout.addWidget(heading)
+        layout = vertical_layout(self, margin=tokens.XXL)
+        layout.addWidget(text_label("UTEP  /  PROJECT HUB", "brand"))
+        layout.addWidget(PageHeader("Create your student account", "Use your university email to register."))
 
-        form = QFormLayout()
+        form = form_layout()
         self.name_input = QLineEdit()
         self.email_input = QLineEdit()
         self.email_input.setPlaceholderText("you@miners.utep.edu")
@@ -72,7 +68,7 @@ class RegistrationDialog(QDialog):
         form.addRow("&University Email:", self.email_input)
         form.addRow("&Password:", self.password_input)
         checklist = QVBoxLayout()
-        checklist.setSpacing(3)
+        checklist.setSpacing(tokens.XS)
         self.password_requirement_labels = [QLabel() for _ in PASSWORD_REQUIREMENTS]
         for label in self.password_requirement_labels:
             checklist.addWidget(label)
@@ -91,19 +87,17 @@ class RegistrationDialog(QDialog):
         self.update_password_requirements()
         self.update_confirmation_feedback()
 
-        self.error_label = QLabel()
-        self.error_label.setObjectName("error")
-        self.error_label.setWordWrap(True)
+        self.error_label = FeedbackLabel(tone="error")
         self.error_label.hide()
         layout.addWidget(self.error_label)
 
-        self.create_account_button = QPushButton("Create Account")
+        self.create_account_button = button("Create Account", "primary")
         self.create_account_button.setDefault(True)
         self.create_account_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.create_account_button.clicked.connect(self.attempt_registration)
         layout.addWidget(self.create_account_button)
 
-        self.back_button = QPushButton("Back to Sign In")
+        self.back_button = button("Back to Sign In", "text")
         self.back_button.setAutoDefault(False)
         self.back_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.back_button.clicked.connect(self.reject)

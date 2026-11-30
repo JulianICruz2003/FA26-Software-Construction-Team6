@@ -96,3 +96,10 @@ Run `docker compose up -d db`, then `python -m alembic upgrade head` before star
 | Files and other pages | Files can be selected and removed locally. Diagrams, Activity, Courses, Reviews, and Settings have placeholders. | Shared file storage, authorized uploads and downloads, and the remaining project and course workflows. |
 
 Keep the current API in local development. Shared deployment requires HTTPS and access controls on business routes. See the [authentication guide](authentication.md) for provisioning and session details. PostgreSQL credentials belong on the server side.
+
+## Desktop presentation
+
+The desktop applies a shared Qt theme before sign-in. Pages and dialogs compose
+standard widgets and reusable presentation from `desktop/ui/`. See the
+[GUI design system guide](gui-design-system.md) for component usage, examples,
+accessibility conventions, and packaging.

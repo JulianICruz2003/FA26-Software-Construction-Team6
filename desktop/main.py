@@ -7,10 +7,12 @@ from PySide6.QtWidgets import QApplication, QDialog
 from desktop.app_window import MainWindow
 from desktop.dialogs.login_dialog import LoginDialog
 from desktop.services.api_client import ApiClient
+from desktop.ui.theme import apply_theme
 
 
 def main():
     app = QApplication(sys.argv)
+    apply_theme(app)
     api_client = ApiClient()
 
     while True:
