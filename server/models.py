@@ -17,7 +17,7 @@ class Project(Base):
     __tablename__ = "projects"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    class_id: Mapped[int | None] = mapped_column( ForeignKey("classes.id"), nullable=True, index=True)
+    class_id: Mapped[int | None] = mapped_column( ForeignKey("classes.id", name="fk_projects_class_id"), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str] = mapped_column(String(500), default="", nullable=False)
     deadline: Mapped[date | None] = mapped_column(Date)
@@ -33,7 +33,7 @@ class Task(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
 
     project_id: Mapped[int] = mapped_column(
-        ForeignKey("projects.id",name="fk_projects_class_id"),
+        ForeignKey("projects.id", ondelete="CASCADE"),
         nullable=False,
         index=True
     )
