@@ -142,6 +142,12 @@ class RosterStudentRead(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+class ClassJoin(BaseModel):
+    crn: str = Field(pattern=r"^[0-9]{5}$")
+    semester: str = Field(
+        pattern=r"^(Spring|Summer|Fall) (20[0-9]{2}|2100)$"
+    )
+
 
 class Login(AuthEmail):
     password: SecretStr = Field(min_length=1, max_length=128)

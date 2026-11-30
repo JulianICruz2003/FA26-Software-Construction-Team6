@@ -1,6 +1,6 @@
 from desktop.pages.dashboard import DashboardPage, FeaturePage
 from desktop.pages.create_class import CreateClassPage
-from desktop.pages.my_classes import MyClassesPage
+from desktop.pages.professor_classes import MyClassesPage
 
 class ProfessorDashboard(DashboardPage):
     def __init__(self, name, api_client):

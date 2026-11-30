@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from server.database import get_session
 from server.models import CourseClass, User
-from server.schemas import ClassCreate, ClassRead, RosterStudentRead
+from server.schemas import ClassCreate, ClassRead, ClassJoin, RosterStudentRead
 from server.auth import require_session, authentication_required
 from server.models import CourseClass, User, AuthSession, ClassRoster
 
@@ -67,17 +67,30 @@ def list_classes( db: Session = Depends(get_session), auth_session: AuthSession 
     if current_user is None:
         raise authentication_required()
 
-    if current_user.account_role != "Professor":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only professors can access taught classes."
+    if current_user.account_role == "Professor":
+
+        statement = select(CourseClass).where(
+            CourseClass.professor_id == current_user.id
         )
 
-    statement = (
-        select(CourseClass)
-        .where(CourseClass.professor_id == current_user.id)
-        .order_by(CourseClass.id.desc())
-    )
+    elif current_user.account_role == "Student":
+
+        statement = (
+            select(CourseClass)
+            .join(
+                ClassRoster,
+                CourseClass.id == ClassRoster.class_id
+            )
+            .where(ClassRoster.student_id == current_user.id)
+        )
+
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Unsupported account role."
+        )
+
+    statement = statement.order_by(CourseClass.id.desc())
 
     return db.scalars(statement).all()
 
@@ -114,3 +127,64 @@ def get_class_roster( class_id: int, db: Session = Depends(get_session), auth_se
     )
 
     return db.scalars(statement).all()
+
+# Enroll a student in a class
+@router.post( "/join", response_model=ClassRead, status_code=status.HTTP_201_CREATED )
+def join_class( data: ClassJoin, db: Session = Depends(get_session), auth_session: AuthSession = Depends(require_session) ):
+    # Retrieve authenticated user
+    current_user = db.get(User, auth_session.user_id)
+
+    if current_user is None:
+        raise authentication_required()
+
+    # Verify student authorization
+    if current_user.account_role != "Student":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only students can join classes."
+        )
+
+    # Find class by CRN and semester
+    statement = select(CourseClass).where(
+        CourseClass.crn == data.crn,
+        CourseClass.semester == data.semester
+    )
+
+    course = db.scalars(statement).one_or_none()
+
+    if course is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Class not found."
+        )
+
+    # Create enrollment record
+    enrollment = ClassRoster(
+        class_id=course.id,
+        student_id=current_user.id
+    )
+
+    db.add(enrollment)
+
+    try:
+        db.commit()
+
+    except IntegrityError as exc:
+        db.rollback()
+
+        error_code = getattr(
+            exc.orig, "sqlstate",
+            getattr(exc.orig, "pgcode", None)
+        )
+
+        if error_code == "23505":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="You are already enrolled in this class."
+            ) from exc
+
+        raise
+
+    db.refresh(course)
+
+    return course

@@ -224,3 +224,17 @@ class ApiClient:
             )
             response.raise_for_status()
             return response.json()
+
+    def join_class(self, crn, semester):
+        with httpx.Client(timeout=5.0) as client:
+            response = client.post(
+                f"{self.base_url}/classes/join",
+                headers=self._auth_headers(),
+                json={
+                    "crn": crn,
+                    "semester": semester
+                }
+            )
+
+            response.raise_for_status()
+            return response.json()
