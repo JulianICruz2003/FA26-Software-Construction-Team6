@@ -1,8 +1,6 @@
 from desktop.pages.workspace.tasks import TasksTab
 from PySide6.QtWidgets import (
     QWidget,
-    QVBoxLayout,
-    QLabel,
     QTabWidget,
 )
 
@@ -10,20 +8,19 @@ from desktop.pages.workspace.overview import OverviewTab
 
 from desktop.pages.workspace.files import FilesTab
 from desktop.pages.workspace.team import TeamTab
+from desktop.ui import tokens
+from desktop.ui.components import PageHeader, text_label
+from desktop.ui.layouts import vertical_layout
 
 class ProjectWorkspacePage(QWidget):
     def __init__(self, api_client):
         super().__init__()
 
-        layout = QVBoxLayout(self)
-
-        # Project heading
-        self.title = QLabel("Project Workspace")
-        self.title.setObjectName("heading")
-
-        self.project_id = QLabel("No project selected")
-
-        layout.addWidget(self.title)
+        layout = vertical_layout(self, margin=0, spacing=tokens.SM)
+        header = PageHeader("Project Workspace")
+        self.title = header.title
+        self.project_id = text_label("No project selected", "muted")
+        layout.addWidget(header)
         layout.addWidget(self.project_id)
 
         # Create tab navigation
@@ -35,6 +32,7 @@ class ProjectWorkspacePage(QWidget):
 
         # Tasks tab
         self.tasks_tab = TasksTab(api_client)
+        self.tasks_tab.progress_changed.connect(self.overview.set_task_progress)
         self.tabs.addTab(self.tasks_tab, "Tasks")
 
         # Files tab
@@ -54,9 +52,9 @@ class ProjectWorkspacePage(QWidget):
 
         for name in tab_names:
             tab = QWidget()
-            tab_layout = QVBoxLayout(tab)
+            tab_layout = vertical_layout(tab, margin=tokens.LG)
 
-            label = QLabel(
+            label = text_label(
                 f"{name} features will be implemented here."
             )
 

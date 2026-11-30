@@ -37,7 +37,7 @@ def assert_checklist(dialog, expected):
     assert len(labels) == len(messages)
     for label, message, satisfied in zip(labels, messages, expected, strict=True):
         assert label.text() == f"{'✓' if satisfied else '✕'}  {message}"
-        assert label.styleSheet() == ("color: #187044;" if satisfied else "color: #b42318;")
+        assert label.property("uiValidation") == ("success" if satisfied else "error")
 
 
 def test_password_checklist_updates_with_typing_deleting_and_pasting(qt_app, qt_widget):
@@ -83,11 +83,11 @@ def test_confirmation_feedback_updates_from_either_field(qt_app, qt_widget):
     dialog.password_input.setText(PASSWORD)
     dialog.confirm_password_input.setText("different123!")
     assert feedback.text() == "✕  Passwords do not match"
-    assert feedback.styleSheet() == "color: #b42318;"
+    assert feedback.property("uiValidation") == "error"
 
     dialog.confirm_password_input.setText(PASSWORD)
     assert feedback.text() == "✓  Passwords match"
-    assert feedback.styleSheet() == "color: #187044;"
+    assert feedback.property("uiValidation") == "success"
     qt_app.processEvents()
     assert dialog.create_account_button.pos() == button_position
 

@@ -1,17 +1,11 @@
-"""Shared presentation for role dashboards and their feature pages."""
+"""Shared presentation for the Student and Professor dashboards."""
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (
-    QFrame, QGridLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget,
-)
+from PySide6.QtWidgets import QGridLayout, QScrollArea, QWidget
 
-
-def text_label(text, style=""):
-    label = QLabel(text)
-    label.setTextFormat(Qt.TextFormat.PlainText)
-    label.setWordWrap(True)
-    label.setObjectName(style)
-    return label
+from desktop.ui import tokens
+from desktop.ui.components import Card, PageHeader, button, text_label
+from desktop.ui.layouts import scroll_content, vertical_layout
 
 
 class DashboardPage(QScrollArea):
@@ -19,71 +13,51 @@ class DashboardPage(QScrollArea):
 
     def __init__(self, title, name, introduction, summaries, actions, sections):
         super().__init__()
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
-        content = QWidget()
-        layout = QVBoxLayout(content)
-        layout.setContentsMargins(24, 20, 24, 24)
-        layout.setSpacing(14)
-        self.setWidget(content)
+        content = scroll_content(self)
+        layout = vertical_layout(content)
+        heading = PageHeader(title, f"Welcome, {name}")
+        self.title = heading.title
+        layout.addWidget(heading)
 
-        hero = QFrame(objectName="dashboardHero")
-        hero_layout = QVBoxLayout(hero)
-        self.title = text_label(title, "heading")
-        hero_layout.addWidget(self.title)
-        hero_layout.addWidget(text_label(f"Welcome, {name}", "sectionTitle"))
-        hero_layout.addWidget(text_label(introduction, "subtitle"))
-        layout.addWidget(hero)
-
-        cards = QGridLayout()
-        for index, (label, availability) in enumerate(summaries):
-            card = QFrame(objectName="dashboardCard")
-            card_layout = QVBoxLayout(card)
-            card_layout.addWidget(text_label(label, "sectionTitle"))
-            card_layout.addWidget(text_label(availability, "subtitle"))
-            cards.addWidget(card, index // 2, index % 2)
-        cards.setColumnStretch(0, 1)
-        cards.setColumnStretch(1, 1)
-        layout.addLayout(cards)
-
-        layout.addWidget(text_label("Quick Actions", "sectionTitle"))
-        buttons = QGridLayout()
+        actions_card = Card("Quick actions", introduction)
+        actions_grid = QGridLayout()
+        actions_grid.setSpacing(tokens.SM)
         self.quick_actions = {}
         for index, (label, destination) in enumerate(actions):
-            button = QPushButton(label, objectName="dashboardAction")
-            button.clicked.connect(
+            control = button(label, "primary" if index == 0 else "secondary")
+            control.clicked.connect(
                 lambda checked=False, page=destination: self.action_requested.emit(page)
             )
-            self.quick_actions[label] = button
-            buttons.addWidget(button, index // 2, index % 2)
-        buttons.setColumnStretch(0, 1)
-        buttons.setColumnStretch(1, 1)
-        layout.addLayout(buttons)
+            self.quick_actions[label] = control
+            actions_grid.addWidget(control, index // 2, index % 2)
+        actions_grid.setColumnStretch(0, 1)
+        actions_grid.setColumnStretch(1, 1)
+        actions_card.body.addLayout(actions_grid)
+        layout.addWidget(actions_card)
 
-        for title, description in sections:
-            panel = QFrame(objectName="dashboardCard")
-            panel_layout = QVBoxLayout(panel)
-            panel_layout.addWidget(text_label(title, "sectionTitle"))
-            panel_layout.addWidget(text_label(description, "subtitle"))
-            layout.addWidget(panel)
+        roadmap = Card("Workspace availability")
+        for label, availability in summaries:
+            roadmap.body.addWidget(text_label(f"{label} · {availability}", "muted"))
+        layout.addWidget(roadmap)
+        for section, description in sections:
+            layout.addWidget(Card(section, description))
         layout.addStretch()
 
 
 class FeaturePage(QWidget):
     def __init__(self, title, description):
         super().__init__()
-        self.layout_box = QVBoxLayout(self)
-        self.layout_box.setContentsMargins(24, 20, 24, 24)
-        self.layout_box.setSpacing(14)
-        self.title = text_label(title, "heading")
-        self.layout_box.addWidget(self.title)
-        self.status = text_label(description, "subtitle")
+        self.layout_box = vertical_layout(self)
+        header = PageHeader(title)
+        self.title = header.title
+        self.status = text_label(description, "muted")
+        self.layout_box.addWidget(header)
         self.layout_box.addWidget(self.status)
         self.layout_box.addStretch()
 
     def add_action(self, label, callback):
-        button = QPushButton(label, objectName="dashboardAction")
-        button.clicked.connect(callback)
+        control = button(label, "primary")
+        control.clicked.connect(callback)
         self.layout_box.insertWidget(
-            self.layout_box.count() - 1, button, alignment=Qt.AlignmentFlag.AlignLeft
+            self.layout_box.count() - 1, control, alignment=Qt.AlignmentFlag.AlignLeft
         )

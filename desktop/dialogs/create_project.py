@@ -2,23 +2,21 @@
 from PySide6.QtCore import QDate
 from PySide6.QtWidgets import (
     QDialog,
-    QDialogButtonBox,
-    QFormLayout,
     QLineEdit,
     QTextEdit,
     QDateEdit,
     QMessageBox,
 )
 
+from desktop.ui import tokens
+from desktop.ui.layouts import dialog_buttons, dialog_form
+
 
 class CreateProjectDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
 
-        self.setWindowTitle("Create New Project")
-        self.resize(420, 350)
-
-        form = QFormLayout(self)
+        layout, form = dialog_form(self, "Create New Project", "Set a name and deadline for your standalone project.")
 
         # Project name
         self.project_name = QLineEdit()
@@ -27,7 +25,7 @@ class CreateProjectDialog(QDialog):
         # Project description
         self.description = QTextEdit()
         self.description.setPlaceholderText("Describe your project")
-        self.description.setFixedHeight(80)
+        self.description.setMinimumHeight(tokens.DESCRIPTION_HEIGHT)
 
         # Deadline
         self.deadline = QDateEdit()
@@ -47,12 +45,8 @@ class CreateProjectDialog(QDialog):
         form.addRow("Team Name:", self.team_name)
 
         # Save and Cancel buttons
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Save
-            | QDialogButtonBox.StandardButton.Cancel
-        )
-
-        form.addRow(buttons)
+        buttons = dialog_buttons()
+        layout.addWidget(buttons)
 
         buttons.accepted.connect(self.validate_and_accept)
         buttons.rejected.connect(self.reject)

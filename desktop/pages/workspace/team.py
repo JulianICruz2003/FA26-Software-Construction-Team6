@@ -6,22 +6,23 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QDialog,
-    QDialogButtonBox,
-    QFormLayout,
     QHeaderView,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
-    QPushButton,
     QTableWidget,
     QTableWidgetItem,
-    QVBoxLayout,
     QWidget,
 )
 
 
 from shared.registration import normalize_university_email
+
+
+from desktop.ui import tokens
+from desktop.ui.components import PageHeader, button, text_label
+from desktop.ui.layouts import confirm_removal, dialog_buttons, dialog_form, vertical_layout
 
 
 class TeamTab(QWidget):
@@ -32,20 +33,17 @@ class TeamTab(QWidget):
         self.project_id = None
         self.members = []
 
-        layout = QVBoxLayout(self)
+        layout = vertical_layout(self, margin=tokens.LG, spacing=tokens.MD)
 
-        heading = QLabel("Project Team")
-        heading.setObjectName("heading")
-        layout.addWidget(heading)
-
-        self.project_label = QLabel("No project selected")
+        layout.addWidget(PageHeader("Project Team", level="section"))
+        self.project_label = text_label("No project selected", "muted")
         layout.addWidget(self.project_label)
 
         # Create New is first so adding a new user is clear
         top_buttons = QHBoxLayout()
 
-        self.create_button = QPushButton("Create New Member")
-        self.add_button = QPushButton("Add Existing Member")
+        self.create_button = button("Create New Member", "secondary")
+        self.add_button = button("Add Existing Member", "primary")
 
         top_buttons.addWidget(self.create_button)
         top_buttons.addWidget(self.add_button)
@@ -55,8 +53,8 @@ class TeamTab(QWidget):
 
         other_buttons = QHBoxLayout()
 
-        self.remove_button = QPushButton("Remove Selected")
-        self.refresh_button = QPushButton("Refresh")
+        self.remove_button = button("Remove Selected", "danger")
+        self.refresh_button = button("Refresh", "secondary")
 
         other_buttons.addWidget(self.remove_button)
         other_buttons.addWidget(self.refresh_button)
@@ -66,6 +64,11 @@ class TeamTab(QWidget):
 
         # Team table
         self.member_table = QTableWidget()
+        self.member_table.setAccessibleName("Project Team")
+        self.member_table.setAlternatingRowColors(True)
+        self.member_table.setShowGrid(False)
+        self.member_table.verticalHeader().setVisible(False)
+        self.member_table.verticalHeader().setDefaultSectionSize(tokens.ROW)
         self.member_table.setColumnCount(3)
 
         self.member_table.setHorizontalHeaderLabels([
@@ -113,6 +116,7 @@ class TeamTab(QWidget):
             )
 
         except (httpx.HTTPError, ValueError) as error:
+            self.member_count.setText("Could not load team members. Select Refresh to retry.")
             QMessageBox.warning(
                 self,
                 "Connection Error",
@@ -185,10 +189,7 @@ class TeamTab(QWidget):
             return
 
         dialog = QDialog(self)
-        dialog.setWindowTitle("Add Existing Member")
-        dialog.resize(450, 180)
-
-        form = QFormLayout(dialog)
+        layout, form = dialog_form(dialog, "Add Existing Member", "Choose a user and their project role.")
 
         user_input = QComboBox()
 
@@ -208,12 +209,8 @@ class TeamTab(QWidget):
         form.addRow("User:", user_input)
         form.addRow("Project Role:", role_input)
 
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Save
-            | QDialogButtonBox.StandardButton.Cancel
-        )
-
-        form.addRow(buttons)
+        buttons = dialog_buttons()
+        layout.addWidget(buttons)
 
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
@@ -244,10 +241,7 @@ class TeamTab(QWidget):
             return
 
         dialog = QDialog(self)
-        dialog.setWindowTitle("Create New Member")
-        dialog.resize(450, 250)
-
-        form = QFormLayout(dialog)
+        layout, form = dialog_form(dialog, "Create New Member", "Create a student record and add it to this project.")
 
         name_input = QLineEdit()
         name_input.setPlaceholderText("Full name")
@@ -267,12 +261,8 @@ class TeamTab(QWidget):
         form.addRow("Account Type:", QLabel("Student"))
         form.addRow("Project Role:", project_role_input)
 
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Save
-            | QDialogButtonBox.StandardButton.Cancel
-        )
-
-        form.addRow(buttons)
+        buttons = dialog_buttons()
+        layout.addWidget(buttons)
 
         def validate():
             if not name_input.text().strip():
@@ -368,15 +358,9 @@ class TeamTab(QWidget):
             Qt.ItemDataRole.UserRole
         )
 
-        answer = QMessageBox.question(
-            self,
-            "Remove Team Member",
-            f"Remove {item.text()} from this project?",
-            QMessageBox.StandardButton.Yes
-            | QMessageBox.StandardButton.No
-        )
-
-        if answer != QMessageBox.StandardButton.Yes:
+        if not confirm_removal(
+            self, f"Remove {item.text()} from this project?", title="Remove Team Member"
+        ):
             return
 
         try:
@@ -404,6 +388,6 @@ class TeamTab(QWidget):
 
         self.members = []
         self.member_table.setRowCount(0)
-        self.member_count.setText("Loading team members...")
+        self.member_count.setText("Loading team members…")
 
         self.load_members()

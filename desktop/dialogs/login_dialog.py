@@ -4,15 +4,13 @@ import httpx
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,
-    QFormLayout,
-    QLabel,
     QLineEdit,
-    QPushButton,
-    QVBoxLayout,
 )
 
 
-from desktop.dialogs.auth_style import AUTH_DIALOG_STYLE
+from desktop.ui import tokens
+from desktop.ui.components import FeedbackLabel, PageHeader, button, text_label
+from desktop.ui.layouts import form_layout, vertical_layout
 from desktop.dialogs.registration_dialog import RegistrationDialog, SERVER_UNAVAILABLE
 
 
@@ -28,47 +26,37 @@ class LoginDialog(QDialog):
         self.current_user = None
 
         self.setWindowTitle("Sign In - Miner Project Hub")
-        self.setMinimumWidth(380)
+        self.setMinimumWidth(tokens.AUTH_WIDTH)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(28, 26, 28, 26)
-        layout.setSpacing(14)
+        layout = vertical_layout(self, margin=tokens.XXL)
+        layout.addWidget(text_label("UTEP  /  PROJECT HUB", "brand"))
+        layout.addWidget(PageHeader("Miner Project Hub", "Sign in to open your workspace."))
 
-        heading = QLabel("Miner Project Hub")
-        heading.setObjectName("heading")
-        layout.addWidget(heading)
-
-        subtitle = QLabel("Sign in with your account")
-        subtitle.setObjectName("subtitle")
-        layout.addWidget(subtitle)
-
-        form = QFormLayout()
+        form = form_layout()
 
         self.email_input = QLineEdit()
         self.email_input.setPlaceholderText("you@miners.utep.edu")
-        form.addRow("Email:", self.email_input)
+        form.addRow("&Email:", self.email_input)
 
         # Password is masked and never stored after a sign-in attempt
         self.password_input = QLineEdit()
         self.password_input.setPlaceholderText("Password")
         self.password_input.setEchoMode(QLineEdit.EchoMode.Password)
-        form.addRow("Password:", self.password_input)
+        form.addRow("&Password:", self.password_input)
 
         layout.addLayout(form)
 
-        self.error_label = QLabel()
-        self.error_label.setObjectName("error")
-        self.error_label.setWordWrap(True)
+        self.error_label = FeedbackLabel(tone="error")
         self.error_label.hide()
         layout.addWidget(self.error_label)
 
-        self.sign_in_button = QPushButton("Sign In")
+        self.sign_in_button = button("Sign In", "primary")
         self.sign_in_button.setDefault(True)
         self.sign_in_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.sign_in_button.clicked.connect(self.attempt_login)
         layout.addWidget(self.sign_in_button)
 
-        self.create_account_button = QPushButton("Create Account")
+        self.create_account_button = button("Create Account", "secondary")
         self.create_account_button.setAutoDefault(False)
         self.create_account_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.create_account_button.clicked.connect(self.open_registration)
@@ -77,7 +65,6 @@ class LoginDialog(QDialog):
         self.email_input.returnPressed.connect(self.password_input.setFocus)
         self.password_input.returnPressed.connect(self.attempt_login)
 
-        self.setStyleSheet(AUTH_DIALOG_STYLE)
 
     def open_registration(self):
         dialog = RegistrationDialog(self.api_client, self)

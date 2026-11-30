@@ -1,14 +1,11 @@
 
 import httpx
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QWidget,
-    QVBoxLayout,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
-    QPushButton,
     QTableWidget,
     QTableWidgetItem,
     QHeaderView,
@@ -17,30 +14,34 @@ from PySide6.QtWidgets import (
 )
 
 
+from desktop.ui import tokens
+from desktop.ui.components import FeedbackLabel, PageHeader, StatusBadge, button, text_label
+from desktop.ui.layouts import vertical_layout
+
+
 class TasksTab(QWidget):
+    progress_changed = Signal(int, int)
+
     def __init__(self, api_client):
         super().__init__()
 
         self.api_client = api_client
         self.project_id = None
 
-        layout = QVBoxLayout(self)
+        layout = vertical_layout(self, margin=tokens.LG, spacing=tokens.MD)
 
-        # Heading
-        title = QLabel("Project Tasks")
-        title.setObjectName("heading")
-        layout.addWidget(title)
-
-        self.project_label = QLabel("No project selected")
+        layout.addWidget(PageHeader("Project Tasks", level="section"))
+        self.project_label = text_label("No project selected", "muted")
         layout.addWidget(self.project_label)
 
         # Task controls
         toolbar = QHBoxLayout()
 
         self.task_input = QLineEdit()
-        self.task_input.setPlaceholderText("Enter a task...")
+        self.task_input.setPlaceholderText("Enter a task…")
+        self.task_input.setAccessibleName("Task name")
 
-        self.add_button = QPushButton("Add Task")
+        self.add_button = button("Add Task", "primary")
 
         toolbar.addWidget(self.task_input)
         toolbar.addWidget(self.add_button)
@@ -48,6 +49,11 @@ class TasksTab(QWidget):
 
         # Task table
         self.task_table = QTableWidget()
+        self.task_table.setAccessibleName("Project Tasks")
+        self.task_table.setAlternatingRowColors(True)
+        self.task_table.setShowGrid(False)
+        self.task_table.verticalHeader().setVisible(False)
+        self.task_table.verticalHeader().setDefaultSectionSize(tokens.ROW)
         self.task_table.setColumnCount(2)
         self.task_table.setHorizontalHeaderLabels([
             "Task Name",
@@ -57,6 +63,8 @@ class TasksTab(QWidget):
         self.task_table.horizontalHeader().setSectionResizeMode(
             0, QHeaderView.ResizeMode.Stretch
         )
+
+        self.task_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
 
         self.task_table.setSelectionBehavior(
             QAbstractItemView.SelectionBehavior.SelectRows
@@ -69,15 +77,15 @@ class TasksTab(QWidget):
         layout.addWidget(self.task_table)
 
         # Complete task button
-        self.complete_button = QPushButton("Mark Complete")
+        self.complete_button = button("Mark Complete", "secondary")
         layout.addWidget(self.complete_button)
 
-        self.load_status = QLabel()
+        self.load_status = FeedbackLabel()
         self.load_status.setWordWrap(True)
         self.load_status.hide()
         layout.addWidget(self.load_status)
 
-        self.retry_button = QPushButton("Retry Loading Tasks")
+        self.retry_button = button("Retry Loading Tasks", "secondary")
         self.retry_button.hide()
         layout.addWidget(self.retry_button)
 
@@ -98,6 +106,7 @@ class TasksTab(QWidget):
         if self.project_id is None:
             return
 
+        self.progress_changed.emit(0, -1)
         self.task_table.setRowCount(0)
         self.set_task_actions_enabled(False)
         self.retry_button.hide()
@@ -107,10 +116,14 @@ class TasksTab(QWidget):
             tasks = self.api_client.get_tasks(self.project_id)
 
         except (httpx.HTTPError, ValueError) as error:
-            self.load_status.setText(f"Could not load tasks:\n{error}")
+            self.load_status.set_feedback(f"Could not load tasks:\n{error}", "error")
             self.load_status.show()
             self.retry_button.show()
             return
+
+        if not tasks:
+            self.load_status.set_feedback("No tasks yet. Add a task to get started.", "info")
+            self.load_status.show()
 
         for task in tasks:
             row = self.task_table.rowCount()
@@ -132,8 +145,15 @@ class TasksTab(QWidget):
             self.task_table.setItem(
                 row, 1, QTableWidgetItem(status_text)
             )
+            status_cell = QWidget()
+            status_layout = vertical_layout(status_cell, margin=tokens.XS, spacing=0)
+            badge = StatusBadge(status_text, "success" if task["is_complete"] else "warning")
+            status_layout.addWidget(badge, alignment=Qt.AlignmentFlag.AlignVCenter)
+            status_cell.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            self.task_table.setCellWidget(row, 1, status_cell)
 
         self.set_task_actions_enabled(True)
+        self.progress_changed.emit(sum(task["is_complete"] for task in tasks), len(tasks))
 
     def add_task(self):
         title = self.task_input.text().strip()

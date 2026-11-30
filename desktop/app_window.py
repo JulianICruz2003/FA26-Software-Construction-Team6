@@ -3,18 +3,21 @@
 import sys
 
 import httpx
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QButtonGroup, QFrame, QHBoxLayout, QMainWindow, QPushButton, QStackedWidget,
-    QVBoxLayout, QWidget,
+    QButtonGroup, QHBoxLayout, QMainWindow, QStackedWidget, QWidget,
 )
 
-from desktop.pages.dashboard import FeaturePage, text_label
+from desktop.pages.dashboard import FeaturePage
 from desktop.pages.professor_dashboard import ProfessorDashboard
 from desktop.pages.project_workspace import ProjectWorkspacePage
 from desktop.pages.projects import ProjectsPage
 from desktop.pages.student_dashboard import StudentDashboard
 from desktop.services.api_client import ApiClient
+from desktop.ui import tokens
+from desktop.ui.components import Sidebar, button, text_label
+from desktop.ui.icons import set_navigation_icon
+from desktop.ui.layouts import vertical_layout
 
 
 class MainWindow(QMainWindow):
@@ -27,19 +30,15 @@ class MainWindow(QMainWindow):
         self.sign_out_requested = False
         self.current_project = None
         self.setWindowTitle("Miner Project Hub")
-        self.setMinimumSize(760, 420)
-        self.resize(1050, 720)
+        self.setMinimumSize(*tokens.WINDOW_MINIMUM)
+        self.resize(*tokens.WINDOW_DEFAULT)
 
         container = QWidget()
         layout = QHBoxLayout(container)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        sidebar = QFrame(objectName="sidebar")
-        sidebar_layout = QVBoxLayout(sidebar)
-        sidebar_layout.setContentsMargins(12, 20, 12, 16)
-        sidebar_layout.setSpacing(6)
-        sidebar_layout.addWidget(text_label("Miner Project Hub", "sidebarTitle"))
-        sidebar_layout.addSpacing(12)
+        sidebar = Sidebar("Miner Project Hub")
+        sidebar_layout = sidebar.body
         self.pages = QStackedWidget()
         self.page_by_name = {}
         self.navigation_buttons = {}
@@ -94,42 +93,23 @@ class MainWindow(QMainWindow):
         self.dashboard_title = dashboard.title
 
         for name in navigation:
-            button = QPushButton(name, objectName="navigationButton", checkable=True)
-            button.clicked.connect(lambda checked=False, page=name: self.navigate(page))
-            self.navigation_group.addButton(button)
-            self.navigation_buttons[name] = button
-            sidebar_layout.addWidget(button)
+            control = button(name, "nav", checkable=True)
+            set_navigation_icon(control, name)
+            control.clicked.connect(lambda checked=False, page=name: self.navigate(page))
+            self.navigation_group.addButton(control)
+            self.navigation_buttons[name] = control
+            sidebar_layout.addWidget(control)
 
         sidebar_layout.addStretch()
-        self.sign_out_button = QPushButton("Sign Out", objectName="signOut")
+        if user.get("name"):
+            sidebar_layout.addWidget(text_label(user["name"]))
+        if role:
+            sidebar_layout.addWidget(text_label(role, "small"))
+        self.sign_out_button = button("Sign Out", "nav")
+        set_navigation_icon(self.sign_out_button, "Sign Out")
         self.sign_out_button.clicked.connect(self.sign_out)
         sidebar_layout.addWidget(self.sign_out_button)
         self.navigate("Dashboard")
-        self.setStyleSheet("""
-            QMainWindow, QWidget { background: #f8fafc; color: #15243a; font-size: 14px; }
-            QFrame#sidebar, QLabel#sidebarTitle { background: #172a42; color: white; }
-            QLabel#sidebarTitle { font-size: 17px; font-weight: 700; padding: 4px; }
-            QLabel#heading { font-size: 27px; font-weight: 700; }
-            QLabel#sectionTitle { font-size: 15px; font-weight: 700; }
-            QLabel#subtitle { color: #4b5c70; }
-            QFrame#dashboardHero { background: #fff0e6; border: 1px solid #f4c2a5;
-                                   border-radius: 10px; padding: 8px; }
-            QFrame#dashboardCard { background: white; border: 1px solid #dce4ed;
-                                   border-radius: 8px; padding: 4px; }
-            QFrame#dashboardHero QLabel, QFrame#dashboardCard QLabel { background: transparent; }
-            QPushButton { background: #1558b0; color: white; border: 1px solid transparent;
-                          border-radius: 6px; padding: 9px 12px; font-weight: 600; }
-            QPushButton:hover { background: #10468b; }
-            QPushButton:disabled { background: #e2e8f0; color: #546174; }
-            QPushButton#dashboardAction { background: #9e3b14; }
-            QPushButton#dashboardAction:hover { background: #78300f; }
-            QPushButton#navigationButton, QPushButton#signOut {
-                background: #172a42; color: white; text-align: left;
-            }
-            QPushButton#navigationButton:hover, QPushButton#signOut:hover { background: #284462; }
-            QPushButton#navigationButton:checked { background: #fee3d3; color: #732b0e; }
-            QPushButton:focus { border: 1px solid #e98046; }
-        """)
 
     def add_page(self, name, widget):
         self.page_by_name[name] = widget
@@ -150,10 +130,10 @@ class MainWindow(QMainWindow):
     def add_project_pages(self):
         self.project_workspace = ProjectWorkspacePage(self.api_client)
         workspace = QWidget()
-        layout = QVBoxLayout(workspace)
-        browse = QPushButton("Browse Shared Projects", objectName="dashboardAction")
+        layout = vertical_layout(workspace, spacing=tokens.SM)
+        browse = button("Browse Shared Projects", "text")
         browse.clicked.connect(lambda: self.navigate("Shared Projects"))
-        layout.addWidget(browse)
+        layout.addWidget(browse, alignment=Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.project_workspace)
         self.add_page("Project Workspace", workspace)
 
@@ -176,7 +156,7 @@ class MainWindow(QMainWindow):
 
     def build_settings(self):
         page = FeaturePage("Settings", "Check the connection to the API and database.")
-        self.connection_status = text_label("Connection unchecked", "subtitle")
+        self.connection_status = text_label("Connection unchecked", "muted")
         page.layout_box.insertWidget(2, self.connection_status)
         page.add_action("Check Connection", self.check_connection)
         return page
