@@ -5,9 +5,9 @@ from sqlalchemy import select
 
 from server.database import get_session
 from server.models import CourseClass, User
-from server.schemas import ClassCreate, ClassRead, ClassJoin, RosterStudentRead
+from server.schemas import ClassCreate, ClassRead, ClassJoin, RosterStudentRead, ProjectCreate, ProjectRead
 from server.auth import require_session, authentication_required
-from server.models import CourseClass, User, AuthSession, ClassRoster
+from server.models import CourseClass, User, AuthSession, ClassRoster, Project
 
 
 
@@ -188,3 +188,61 @@ def join_class( data: ClassJoin, db: Session = Depends(get_session), auth_sessio
     db.refresh(course)
 
     return course
+
+@router.post(
+    "/{class_id}/projects",
+    response_model=ProjectRead,
+    status_code=status.HTTP_201_CREATED
+)
+def create_class_project(
+    class_id: int,
+    data: ProjectCreate,
+    db: Session = Depends(get_session),
+    auth_session: AuthSession = Depends(require_session)
+):
+    current_user = db.get(User, auth_session.user_id)
+
+    if current_user is None:
+        raise authentication_required()
+
+    course = db.get(CourseClass, class_id)
+
+    if course is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Class not found."
+        )
+
+    # Verify professor ownership
+    if current_user.account_role == "Professor":
+        authorized = course.professor_id == current_user.id
+
+    # Verify student enrollment
+    elif current_user.account_role == "Student":
+        enrollment = db.get(
+            ClassRoster,
+            (class_id, current_user.id)
+        )
+
+        authorized = enrollment is not None
+
+    else:
+        authorized = False
+
+    if not authorized:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot create projects for this class."
+        )
+
+    # Create the associated project
+    project = Project(
+        **data.model_dump(),
+        class_id=class_id
+    )
+
+    db.add(project)
+    db.commit()
+    db.refresh(project)
+
+    return project

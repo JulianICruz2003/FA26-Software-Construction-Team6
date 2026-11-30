@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QTextEdit,
     QDateEdit,
     QMessageBox,
+    QComboBox
 )
 
 from desktop.ui import tokens
@@ -13,7 +14,7 @@ from desktop.ui.layouts import dialog_buttons, dialog_form
 
 
 class CreateProjectDialog(QDialog):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, classes=()):
         super().__init__(parent)
 
         layout, form = dialog_form(self, "Create New Project", "Set a name and deadline for your standalone project.")
@@ -38,11 +39,27 @@ class CreateProjectDialog(QDialog):
         self.team_name.setPlaceholderText("Optional team name")
         self.team_name.setMaxLength(120)
 
+       
+
+        # Associated class
+        self.class_selector = QComboBox()
+        self.class_selector.addItem("None - Standalone Project", None)
+
+        for course in classes:
+            label = (
+                f"{course['course_name']} | "
+                f"{course['crn']} | "
+                f"{course['semester']}"
+            )
+
+            self.class_selector.addItem(label, course["id"])
+
         # Add fields to the form
         form.addRow("Project Name:", self.project_name)
         form.addRow("Description:", self.description)
         form.addRow("Deadline:", self.deadline)
         form.addRow("Team Name:", self.team_name)
+        form.addRow("Associated Class:", self.class_selector)
 
         # Save and Cancel buttons
         buttons = dialog_buttons()
@@ -68,4 +85,5 @@ class CreateProjectDialog(QDialog):
             "description": self.description.toPlainText().strip(),
             "deadline": self.deadline.date().toString("yyyy-MM-dd"),
             "team_name": self.team_name.text().strip() or None,
+            "class_id": self.class_selector.currentData()
         }

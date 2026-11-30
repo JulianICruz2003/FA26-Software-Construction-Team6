@@ -104,17 +104,24 @@ class ApiClient:
             response.raise_for_status()
             return response.json()
 
-    def create_project(self, name, description, *, deadline=None, team_name=None):
+    def create_project( self, name, description, *, deadline=None, team_name=None, class_id=None ):
+        if class_id is None:
+            endpoint = "/projects"
+        else:
+            endpoint = f"/classes/{class_id}/projects"
+
         with httpx.Client(timeout=5.0) as client:
             response = client.post(
-                f"{self.base_url}/projects",
+                f"{self.base_url}{endpoint}",
+                headers=self._auth_headers(),
                 json={
                     "name": name,
                     "description": description,
                     "deadline": deadline,
-                    "team_name": team_name,
+                    "team_name": team_name
                 }
             )
+
             response.raise_for_status()
             return response.json()
         
