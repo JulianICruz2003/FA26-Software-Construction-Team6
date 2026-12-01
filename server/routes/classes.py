@@ -4,10 +4,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 
 from server.database import get_session
-from server.models import CourseClass, User
 from server.schemas import ClassCreate, ClassRead, ClassJoin, RosterStudentRead, ProjectCreate, ProjectRead
 from server.auth import require_session, authentication_required
 from server.models import CourseClass, User, AuthSession, ClassRoster, Project
+from server.project_access import save_project
 
 
 
@@ -235,14 +235,5 @@ def create_class_project(
             detail="You cannot create projects for this class."
         )
 
-    # Create the associated project
-    project = Project(
-        **data.model_dump(),
-        class_id=class_id
-    )
-
-    db.add(project)
-    db.commit()
-    db.refresh(project)
-
-    return project
+    project = Project(**data.model_dump(), class_id=class_id)
+    return save_project(db, project, current_user.id)

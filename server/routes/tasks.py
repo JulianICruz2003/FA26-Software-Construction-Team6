@@ -4,13 +4,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from server.database import get_session
-from server.models import Project, Task
+from server.models import Task
+from server.project_access import require_project
 from server.schemas import TaskCreate, TaskRead, TaskUpdate
 
 
 router = APIRouter(
     prefix="/projects/{project_id}/tasks",
-    tags=["Tasks"]
+    tags=["Tasks"],
+    dependencies=[Depends(require_project)]
 )
 
 
@@ -19,11 +21,6 @@ def get_tasks(
     project_id: int,
     db: Session = Depends(get_session)
 ):
-    project = db.get(Project, project_id)
-
-    if project is None:
-        raise HTTPException(404, "Project not found")
-
     statement = (
         select(Task)
         .where(Task.project_id == project_id)
@@ -43,11 +40,6 @@ def create_task(
     data: TaskCreate,
     db: Session = Depends(get_session)
 ):
-    project = db.get(Project, project_id)
-
-    if project is None:
-        raise HTTPException(404, "Project not found")
-
     task = Task(
         project_id=project_id,
         title=data.title,
