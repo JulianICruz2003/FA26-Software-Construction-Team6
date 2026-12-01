@@ -43,6 +43,18 @@ class Task(Base):
         nullable=False
     )
 
+    due_date: Mapped[date | None] = mapped_column(Date)
+
+    assignee_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "users.id",
+            name="fk_tasks_assignee_id_users",
+            ondelete="SET NULL",
+        ),
+        nullable=True,
+        index=True
+    )
+
     is_complete: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,

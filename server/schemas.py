@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator, model_validator
 
 from shared.registration import normalize_university_email, validate_new_password
 
@@ -33,6 +33,8 @@ class ProjectRead(BaseModel):
 
 class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
+    due_date: date | None = None
+    assignee_id: int | None = Field(default=None, gt=0)
 
     @field_validator("title")
     @classmethod
@@ -44,16 +46,43 @@ class TaskCreate(BaseModel):
 
 
 class TaskRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     id: int
     project_id: int
     title: str
     is_complete: bool
+    due_date: date | None
+    assignee_id: int | None
+    assignee_name: str | None
 
 
 class TaskUpdate(BaseModel):
-    is_complete: bool
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    is_complete: bool | None = None
+    due_date: date | None = None
+    assignee_id: int | None = Field(default=None, gt=0)
+
+    @field_validator("is_complete")
+    @classmethod
+    def validate_completion(cls, value):
+        if value is None:
+            raise ValueError("Completion status cannot be empty")
+        return value
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value):
+        if value is None:
+            raise ValueError("Task title cannot be empty")
+        value = value.strip()
+        if not value:
+            raise ValueError("Task title cannot be empty")
+        return value
+
+    @model_validator(mode="after")
+    def require_update_field(self):
+        if not self.model_fields_set:
+            raise ValueError("At least one task field must be provided")
+        return self
 
 
 class TeamMemberCreate(BaseModel):

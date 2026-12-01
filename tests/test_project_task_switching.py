@@ -2,7 +2,10 @@ from unittest.mock import Mock
 
 import httpx
 import pytest
+from PySide6.QtCore import QDate
+from PySide6.QtWidgets import QDialog
 
+from desktop.dialogs.task_dialog import TaskDialog
 from desktop.pages.project_workspace import ProjectWorkspacePage
 
 
@@ -56,3 +59,80 @@ def test_failed_project_switch_clears_tasks_and_retry_loads_current_project(
     tasks.complete_button.click()
     api_client.update_task.assert_called_once_with(2, 20, True)
     assert tasks.task_table.item(0, 1).text() == "Complete"
+
+
+def test_completed_task_can_be_marked_incomplete(qt_widget):
+    api_client = Mock()
+    api_client.get_team_members.return_value = []
+    api_client.get_tasks.side_effect = [
+        [{"id": 31, "title": "Review report", "is_complete": True}],
+        [{"id": 31, "title": "Review report", "is_complete": False}],
+    ]
+    workspace = qt_widget(ProjectWorkspacePage, api_client)
+    workspace.display_project({"id": 3, "name": "Survey"})
+    tasks = workspace.tasks_tab
+
+    tasks.task_table.selectRow(0)
+    assert tasks.complete_button.text() == "Mark Incomplete"
+    tasks.complete_button.click()
+
+    api_client.update_task.assert_called_once_with(3, 31, False)
+    assert tasks.task_table.item(0, 1).text() == "Pending"
+    assert tasks.complete_button.text() == "Mark Complete"
+
+
+def test_tasks_can_be_added_and_edited_with_due_dates(qt_widget, monkeypatch):
+    api_client = Mock()
+    api_client.get_team_members.return_value = [{
+        "id": 90,
+        "user_id": 7,
+        "name": "Alex Student",
+        "email": "alex@utep.edu",
+        "account_role": "Student",
+        "project_role": "Member",
+    }]
+    api_client.get_tasks.return_value = [{
+        "id": 20,
+        "title": "Review report",
+        "is_complete": False,
+        "due_date": "2027-01-31",
+        "assignee_id": 7,
+        "assignee_name": "Alex Student",
+    }]
+    workspace = qt_widget(ProjectWorkspacePage, api_client)
+    workspace.display_project({"id": 2, "name": "Survey"})
+    tasks = workspace.tasks_tab
+
+    tasks.task_input.setText("Prepare map")
+    tasks.has_due_date.setChecked(True)
+    tasks.due_date_input.setDate(QDate.fromString("2027-02-15", "yyyy-MM-dd"))
+    tasks.assignee_input.setCurrentIndex(tasks.assignee_input.findData(7))
+    tasks.add_button.click()
+    api_client.create_task.assert_called_once_with(
+        2,
+        "Prepare map",
+        due_date="2027-02-15",
+        assignee_id=7,
+    )
+
+    monkeypatch.setattr(
+        TaskDialog, "exec", lambda self: QDialog.DialogCode.Accepted
+    )
+    monkeypatch.setattr(
+        TaskDialog,
+        "get_data",
+        lambda self: {
+            "title": "Review report",
+            "due_date": "2027-03-01",
+            "assignee_id": 7,
+        },
+    )
+    tasks.task_table.selectRow(0)
+    tasks.edit_button.click()
+    api_client.update_task.assert_called_once_with(
+        2,
+        20,
+        title="Review report",
+        due_date="2027-03-01",
+        assignee_id=7,
+    )
