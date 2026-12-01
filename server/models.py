@@ -8,7 +8,9 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy import ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from sqlalchemy import Boolean, ForeignKey, text
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, text
+
+TASK_STATUSES = ("To Do", "In Progress", "Completed")
 
 class Base(DeclarativeBase):
     pass
@@ -31,6 +33,12 @@ class Project(Base):
 
 class Task(Base):
     __tablename__ = "tasks"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('To Do', 'In Progress', 'Completed')",
+            name="ck_tasks_status",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
@@ -45,11 +53,38 @@ class Task(Base):
         nullable=False
     )
 
+    due_date: Mapped[date | None] = mapped_column(Date)
+
+    assignee_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "users.id",
+            name="fk_tasks_assignee_id_users",
+            ondelete="SET NULL",
+        ),
+        nullable=True,
+        index=True
+    )
+
     is_complete: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,
         default=False,
         server_default=text("false")
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="To Do",
+        server_default=text("'To Do'")
+    )
+
+    assigned_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
     )
 
 

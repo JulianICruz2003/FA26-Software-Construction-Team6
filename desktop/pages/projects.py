@@ -13,17 +13,30 @@ from desktop.ui.components import FeedbackLabel, PageHeader, ProjectCard, button
 from desktop.ui.layouts import vertical_layout
 
 
+def projects_for_classes(api_client, classes):
+    class_ids = {course["id"] for course in classes}
+    if not class_ids:
+        return []
+    projects = api_client.get_projects()
+    if not isinstance(projects, list) or any(not isinstance(project, dict) for project in projects):
+        raise ValueError("Invalid project list")
+    return [project for project in projects if project.get("class_id") in class_ids]
+
+
 class ProjectsPage(QWidget):
     project_opened = Signal(dict)
 
-    def __init__(self, api_client, *, personal=False, load_on_init=True):
+    def __init__(self, api_client, *, personal=False, class_projects=False, load_on_init=True):
         super().__init__()
         self.api_client = api_client
-        self.personal = personal
+        self.class_projects = class_projects
+        self.pending_class_id = None
         self.has_loaded = False
         self.load_failed = False
         layout = vertical_layout(self)
         title = "My Projects" if personal else "Projects"
+        if class_projects:
+            title = "Class Projects"
         layout.addWidget(PageHeader(title))
 
         toolbar = QHBoxLayout()
@@ -37,8 +50,16 @@ class ProjectsPage(QWidget):
         self.refresh_button.clicked.connect(self.load_projects)
         self.class_filter = QComboBox()
         self.class_filter.setAccessibleName("Filter projects by class")
-        self.class_filter.addItem("All classes and standalone projects", "all")
-        self.class_filter.addItem("Standalone projects", None)
+        if class_projects:
+            self.class_filter.addItem("All classes", "all")
+            self.empty_message = "Your classes have no associated projects yet."
+        else:
+            self.class_filter.addItem("All classes and standalone projects", "all")
+            self.class_filter.addItem("Standalone projects", None)
+            self.empty_message = (
+                "You have no personal projects yet." if personal else "No projects available yet."
+            )
+        self.fixed_filter_count = self.class_filter.count()
         self.class_filter.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
@@ -103,6 +124,7 @@ class ProjectsPage(QWidget):
         query = self.search.text().strip().casefold()
         selected_class = self.class_filter.currentData()
         matches = 0
+        projects_in_filter = 0
         for row in range(self.project_list.count()):
             item = self.project_list.item(row)
             project = item.data(Qt.ItemDataRole.UserRole)
@@ -112,26 +134,36 @@ class ProjectsPage(QWidget):
                 course.get("course_name"), course.get("crn"), course.get("semester"),
             )
             matches_class = selected_class == "all" or selected_class == project.get("class_id")
+            projects_in_filter += matches_class
             visible = matches_class and any(query in value.casefold() for value in searchable if value)
             item.setHidden(not visible)
             matches += visible
         if self.has_loaded and not self.load_failed:
-            empty = "You have no personal projects yet." if self.personal else "No projects available yet."
             no_match = (
                 "No projects match your search." if selected_class == "all"
                 else "No projects match your filters."
             )
-            message = no_match if self.project_list.count() else empty
+            message = no_match if self.project_list.count() else self.empty_message
+            if self.class_projects and selected_class != "all" and not projects_in_filter:
+                message = "This class has no associated projects yet."
             self.load_status.set_feedback(message, "info")
             self.load_status.setVisible(not matches)
 
-    def load_projects(self):
+    def load_projects(self, *, class_id=None):
+        if class_id is not None:
+            self.pending_class_id = class_id
+            self.search.clear()
         self.load_status.set_feedback("Loading projects…", "info")
         self.load_status.show()
         self.load_status.repaint()
         self.project_list.clear()
         try:
-            projects = self.api_client.get_projects()
+            if self.class_projects:
+                classes = self.api_client.get_classes()
+                projects = projects_for_classes(self.api_client, classes)
+            else:
+                projects = self.api_client.get_projects()
+                classes = [project["course"] for project in projects if project.get("course")]
         except (httpx.HTTPError, ValueError):
             self.load_failed = True
             self.load_status.set_feedback("Could not load projects. Select Refresh to retry.", "error")
@@ -141,17 +173,17 @@ class ProjectsPage(QWidget):
         self.has_loaded = True
         self.load_failed = False
         selected_class = self.class_filter.currentData()
-        courses = {}
-        for project in projects:
-            course = project.get("course")
-            if course:
-                courses[course["id"]] = (
-                    f"{course['course_name']} · {course['semester']} · CRN {course['crn']}"
-                )
+        if self.pending_class_id is not None:
+            selected_class = self.pending_class_id
+            self.pending_class_id = None
+        courses = {
+            course["id"]: f"{course['course_name']} · {course['semester']} · CRN {course['crn']}"
+            for course in classes
+        }
 
         self.class_filter.blockSignals(True)
-        while self.class_filter.count() > 2:
-            self.class_filter.removeItem(2)
+        while self.class_filter.count() > self.fixed_filter_count:
+            self.class_filter.removeItem(self.fixed_filter_count)
         for class_id, label in sorted(courses.items(), key=lambda entry: entry[1].casefold()):
             self.class_filter.addItem(label, class_id)
         self.class_filter.setCurrentIndex(max(0, self.class_filter.findData(selected_class)))

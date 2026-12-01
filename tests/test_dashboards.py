@@ -77,6 +77,8 @@ def test_login_dashboard_navigation(qt_widget, role, dashboard_type, navigation,
         page = window.page_by_name[destination]
         if destination == "My Projects":
             assert page.load_status.text() == "You have no personal projects yet."
+        elif destination == "Class Projects":
+            assert page.load_status.text() == "Your classes have no associated projects yet."
         else:
             assert page.status.text()
 
@@ -106,7 +108,7 @@ def test_unsupported_roles_have_no_project_or_class_routes(qt_widget, user):
 def test_my_projects_error_retry_and_empty_state(qt_widget):
     api = Mock()
     api.get_classes.return_value = []
-    api.get_projects.side_effect = [[], httpx.ConnectError("offline"), []]
+    api.get_projects.side_effect = [[], [], httpx.ConnectError("offline"), []]
     window = qt_widget(MainWindow, api, {"name": "Alex Morgan", "account_role": "Student"})
 
     window.navigation_buttons["My Tasks"].click()
@@ -129,7 +131,7 @@ def test_workspace_keeps_selected_project_across_navigation(qt_widget):
     api.get_projects.return_value = [project]
     api.get_tasks.return_value = []
     api.get_team_members.return_value = []
-    window = qt_widget(MainWindow, api, {"name": "Alex Morgan", "account_role": "Student"})
+    window = qt_widget(MainWindow, api, {"id": 7, "name": "Alex Morgan", "account_role": "Student"})
 
     window.navigate("My Projects")
     projects = window.pages.currentWidget()
@@ -147,7 +149,7 @@ def test_workspace_keeps_selected_project_across_navigation(qt_widget):
     window.navigation_buttons["Project Workspace"].click()
     assert workspace.tabs.currentWidget() is workspace.tasks_tab
     assert workspace.title.text() == "Robotics Lab"
-    api.get_tasks.assert_called_once_with(42)
+    assert [call.args for call in api.get_tasks.call_args_list] == [(42,)] * 4
 
 
 def test_student_dashboard_refreshes_counts_after_join_and_create(qt_widget, monkeypatch):

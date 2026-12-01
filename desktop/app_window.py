@@ -65,33 +65,38 @@ class MainWindow(QMainWindow):
             self.add_page("Dashboard", dashboard)
             navigation = ("Dashboard",)
         else:
-            dashboard = dashboard_type( user.get("name", ""), self.api_client)
+            dashboard_options = {"student_id": user.get("id")} if role == "Student" else {}
+            dashboard = dashboard_type(user.get("name", ""), self.api_client, **dashboard_options)
             dashboard.action_requested.connect(self.navigate)
             self.add_page("Dashboard", dashboard)
             for name, page in dashboard.feature_pages().items():
                 self.add_page(name, page)
             self.add_project_pages(student=role == "Student")
+            task_page = self.page_by_name["My Tasks" if role == "Student" else "Reviews / Progress"]
+            task_page.project_opened.connect(self.show_project_workspace)
+            task_page.tasks_opened.connect(self.show_project_tasks)
+            dashboard.tasks_opened.connect(self.show_project_tasks)
             self.add_page("Settings", self.build_settings())
             self.page_by_name["My Classes"].add_action(
                 "Join Class" if role == "Student" else "Create Class",
                 lambda: self.navigate("Join Class" if role == "Student" else "Create Class"),
             )
-            
+
+            dashboard.project_opened.connect(self.show_project_workspace)
             if role == "Student":
                 navigation = (
                     "Dashboard", "My Classes", "My Projects", "My Tasks",
                     "Project Workspace", "Settings",
                 )
-                dashboard.project_opened.connect(self.show_project_workspace)
-                self.page_by_name["My Tasks"].add_action(
-                    "Open Project Tasks", self.show_project_tasks
-                )
+                task_page.add_action("Open Current Project Tasks", self.show_project_tasks)
             else:
                 navigation = (
                     "Dashboard", "My Classes", "Class Projects",
                     "Project Workspace", "Reviews / Progress", "Settings",
                 )
 
+                self.page_by_name["Class Projects"].project_opened.connect(self.show_project_workspace)
+                self.page_by_name["My Classes"].projects_requested.connect(self.show_class_projects)
                 self.page_by_name["Create Class"].view_button.clicked.connect(
                     lambda: self.navigate("My Classes")
                 )
@@ -120,7 +125,7 @@ class MainWindow(QMainWindow):
         self.page_by_name[name] = widget
         self.pages.addWidget(widget)
 
-    def navigate(self, name):
+    def navigate(self, name, *, class_id=None):
         if name == "Join Class":
             self.show_join_class()
             return
@@ -132,13 +137,19 @@ class MainWindow(QMainWindow):
             "Shared Projects": "Project Workspace",
         }.get(name, name)
         self.navigation_buttons[sidebar_name].setChecked(True)
-        if name in ("My Projects", "Shared Projects"):
-            page.load_projects()
+        if name in ("My Projects", "Shared Projects", "Class Projects"):
+            page.load_projects(class_id=class_id)
         if name == "My Classes" and isinstance(page, (MyClassesPage, StudentClassesPage)):
             page.load_classes()
 
-        if name == "Dashboard" and isinstance(page, StudentDashboard):
+        if name in ("My Tasks", "Reviews / Progress"):
             page.refresh()
+
+        if name == "Dashboard" and isinstance(page, (StudentDashboard, ProfessorDashboard)):
+            page.refresh()
+
+    def show_class_projects(self, class_id):
+        self.navigate("Class Projects", class_id=class_id)
 
     def add_project_pages(self, *, student):
         self.project_workspace = ProjectWorkspacePage(self.api_client)
@@ -161,7 +172,12 @@ class MainWindow(QMainWindow):
             self.current_project = project
         self.navigate("Project Workspace")
 
-    def show_project_tasks(self):
+    def show_project_tasks(self, project=None):
+        if isinstance(project, dict):
+            if project != self.current_project:
+                self.show_project_workspace(project)
+            else:
+                self.project_workspace.tasks_tab.load_tasks()
         if self.current_project is None:
             self.navigate(self.project_browser)
             return
