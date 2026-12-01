@@ -4,7 +4,7 @@
 
 Miner Project Hub is designed as **installable desktop software**, not a website. The PySide6 desktop application talks to a FastAPI backend backed by PostgreSQL. Projects, tasks, user records, and project memberships can already be saved in the development database. Shared deployment across computers is a future goal.
 
-> **Current status (November 2026): Local development prototype.** The desktop app has Projects, Tasks, Team, Overview, and Files interfaces. Project listing/creation, task listing/creation/completion, user record creation/listing, and project membership listing/creation/removal are connected to FastAPI and PostgreSQL. **Files currently list local selections only; they are not uploaded or synchronized.** The desktop app supports Student registration and sign-in to Student and Professor dashboards. Project authorization and course and review workflows are planned. Keep this prototype local and use development data.
+> **Current status (November 2026): Local development prototype.** The desktop app has Projects, Tasks, Team, Overview, and Files interfaces. Project listing/creation, task listing/creation/completion, user record creation/listing, and project membership listing/creation/removal are connected to FastAPI and PostgreSQL. **Project Files supports authenticated uploads, downloads, and removal of shared files.** The desktop app supports Student registration and sign-in to Student and Professor dashboards. Project authorization and course and review workflows are planned. Keep this prototype local and use development data.
 
 
 
@@ -165,6 +165,17 @@ The local API listens on `http://127.0.0.1:8000` by default. If port 8000 is alr
 python -m desktop.main
 ```
 
+### Project file storage
+
+The backend stores uploads in `~/.miner-project-hub/project-files` by default,
+relative to the backend service user's home. Set `PROJECT_FILES_STORAGE_DIR`
+in `.env` to an absolute path on a private, persistent filesystem if you need
+a different location. `PROJECT_FILES_MAX_BYTES` defaults to `26214400`
+(25 MiB per file). Apply migrations with `python -m alembic upgrade head` after
+updating. Back up PostgreSQL and the upload directory together. See the
+[storage and recovery notes](docs/architecture.md#project-file-storage) and
+[macOS acceptance steps](docs/dashboards.md#project-files-acceptance-on-macos).
+
 ### Register and sign in
 
 1. On the Sign In window, select **Create Account**.
@@ -209,7 +220,7 @@ enrollment codes for existing classes and preserves existing enrollments.
 | Projects | List and create projects saved in PostgreSQL; double-click to open a workspace |
 | Tasks | List, create, and mark tasks complete for the selected project; saved in PostgreSQL |
 | Team | List, add, and remove project memberships; create passwordless development Student records; saved in PostgreSQL |
-| Files | Select/remove local files in the UI only; no upload, download, or persistence yet |
+| Files | Upload, list, download, and remove shared files in authorized projects |
 | Overview | Shows the project description, deadline, and team name. Status and summary counts remain placeholders |
 | Class enrollment | Professors share enrollment codes and view their class rosters. Students join by code and can leave their classes |
 | Diagrams, Activity, Reviews | Planned or placeholder features |
@@ -370,7 +381,7 @@ miner-project-hub/
 - [x] Development user records and project membership endpoints
 - [x] Desktop Team Management integration
 - [ ] Full Projects/Tasks CRUD (editing and deleting as appropriate)
-- [ ] Shared file upload, download, storage, and access control
+- [x] Shared file upload, download, storage, and access control
 - [x] Backend authentication, Student registration, and trusted account provisioning
 - [x] Desktop Student registration, sign-in, and role-based dashboards
 - [ ] Email ownership verification and role-based project permissions

@@ -93,7 +93,7 @@ Run `docker compose up -d db`, then `python -m alembic upgrade head` before star
 | Users and teams | Development user records and project membership listing, addition, and removal. | Student invitations and professor-managed class rosters. |
 | Authentication | Student registration, email/password login, current user, and logout. Trusted operators can provision Professor accounts and activate passwordless records. | PySide6 login and session handling. |
 | Authorization | Account and project roles are stored as labels. They grant no permissions today. | FastAPI will enforce access based on the authenticated user, project ownership, membership, and role. The desktop will provide role-specific workflows. |
-| Files and other pages | Files can be selected and removed locally. Diagrams, Activity, Courses, Reviews, and Settings have placeholders. | Shared file storage, authorized uploads and downloads, and the remaining project and course workflows. |
+| Files | Authorized users can upload, list, download, and remove persistent project files. | See storage and recovery below. |
 
 Keep the current API in local development. Shared deployment requires HTTPS and access controls on business routes. See the [authentication guide](authentication.md) for provisioning and session details. PostgreSQL credentials belong on the server side.
 
@@ -103,3 +103,61 @@ The desktop applies a shared Qt theme before sign-in. Pages and dialogs compose
 standard widgets and reusable presentation from `desktop/ui/`. See the
 [GUI design system guide](gui-design-system.md) for component usage, examples,
 accessibility conventions, and packaging.
+
+
+## Project file storage
+
+PostgreSQL stores project ID, uploader ID, original name, UUID storage key,
+byte count, type metadata, and an upload timestamp. Responses return the current
+uploader name from the users table. The session supplies the uploader ID.
+Project and uploader foreign keys restrict deletion while file records exist.
+There is no project deletion endpoint. If one is added, it needs a file cleanup
+workflow before project deletion can succeed.
+
+The backend writes bytes to `PROJECT_FILES_STORAGE_DIR`, defaulting to
+`~/.miner-project-hub/project-files` for the backend account. Keep this directory
+private to the service, outside source control, and outside any web server
+document root. A future backend container can mount a persistent volume at
+`/srv/project-files` and set `PROJECT_FILES_STORAGE_DIR=/srv/project-files`.
+Back up the database and storage together during a maintenance window. Restore
+both from the same backup.
+
+The authenticated endpoints are scoped to `/projects/{project_id}/files`.
+Use GET to list files, POST with the multipart field `file` to upload,
+GET `/{file_id}/download` for an attachment, and DELETE `/{file_id}` to remove
+a file. Existing project permissions govern listing, uploads, and downloads.
+Uploaders may remove their own files. Project owners and professors teaching
+the associated class may remove any file in that project. Ordinary membership
+in another professor's project grants removal rights only for one's own uploads.
+
+Filename validation rejects paths, control characters, and unusable names.
+Files are stored with exclusive UUID names, so duplicate display names are
+allowed. Downloads are binary attachments. Content type metadata is inferred
+from the filename and does not establish file safety. The app does not scan,
+execute, extract, or automatically open uploaded content.
+
+The default 25 MiB limit applies to actual file bytes copied in bounded chunks.
+The server authenticates before reading multipart data. The framework can spool
+incoming parts to temporary disk before the file-size check finishes. The app
+does not set a total storage quota. For a shared deployment, configure a request
+body limit with room for multipart overhead, monitor storage usage, and use
+approved malware scanning if required.
+
+### Failure recovery
+
+A file becomes visible only after its metadata commits. A failed upload removes
+the newly written bytes when the database outcome is known. Deletion first moves
+the file to a `.deleting` sibling while holding the metadata row lock. A failed
+transaction restores the original path. After commit, the backend removes the
+staged copy. If cleanup fails, the API returns an error and logs the pending key.
+Process crashes and uncertain database commits can leave files for reconciliation.
+
+To reconcile, stop file operations and back up both stores. Compare UUID filenames
+with `SELECT storage_key FROM project_files`. For a `.deleting` file whose key
+still has metadata, restore the original UUID filename if it is absent. With no
+metadata row, the staged file can be moved to an operator quarantine for review.
+A UUID file with no row may be an interrupted upload. Quarantine it after
+confirming no request is in flight. If metadata exists but neither filename does,
+recover the bytes from a matching backup. Review discrepancies before removing
+anything permanently. Alembic downgrade removes metadata, so back up both stores
+before downgrading.

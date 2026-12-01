@@ -36,7 +36,7 @@ class ProjectWorkspacePage(QWidget):
         self.tabs.addTab(self.tasks_tab, "Tasks")
 
         # Files tab
-        self.files_tab = FilesTab()
+        self.files_tab = FilesTab(api_client)
         self.tabs.addTab(self.files_tab, "Files")
 
         # Team tab
