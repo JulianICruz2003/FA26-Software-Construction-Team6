@@ -151,13 +151,12 @@ class ApiClient:
             return response.json()
 
     def update_task(self, project_id, task_id, is_complete=None, **changes):
-        payload = dict(changes)
+         = dict(changes)
         if is_complete is not None:
-            payload["is_complete"] = is_complete
+            ["is_complete"] = is_complete
         with httpx.Client(timeout=5.0) as client:
             response = client.patch(
                 f"{self.base_url}/projects/{project_id}/tasks/{task_id}",
-                json=payload
                 headers=self._auth_headers(),
                 json={"is_complete": is_complete}
             )
