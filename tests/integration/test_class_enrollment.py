@@ -13,6 +13,7 @@ def test_join_roster_and_leave(api, account_session, db_connection):
     class_fields = {"course_name": "Field Methods", "crn": "12345", "semester": "Fall 2026"}
     created = api.post("/classes", headers=professor, json=class_fields)
     assert created.status_code == 201
+    assert created.headers["Cache-Control"] == "no-store"
     course = created.json()
     assert api.post("/classes", headers=professor, json=class_fields).status_code == 409
     second = api.post("/classes", headers=professor, json={**class_fields, "crn": "12346"})
@@ -36,8 +37,12 @@ def test_join_roster_and_leave(api, account_session, db_connection):
     assert "enrollment_code" not in joined.json()
     assert api.post("/classes/join", headers=student, json=join).status_code == 409
     assert api.get("/classes", headers=student).json() == [joined.json()]
-    assert api.get("/classes", headers=professor).json() == [second.json(), course]
-    roster = api.get(roster_path, headers=professor).json()
+    taught_classes = api.get("/classes", headers=professor)
+    assert taught_classes.headers["Cache-Control"] == "no-store"
+    assert taught_classes.json() == [second.json(), course]
+    roster_response = api.get(roster_path, headers=professor)
+    assert roster_response.headers["Cache-Control"] == "no-store"
+    roster = roster_response.json()
     assert [entry["id"] for entry in roster] == [student_id]
     assert db_connection.scalar(select(func.count()).select_from(ClassRoster)) == 1
 

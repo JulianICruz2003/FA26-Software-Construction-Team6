@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy import delete, select
@@ -18,8 +18,13 @@ router = APIRouter(prefix="/classes", tags=["Classes"])
 
 
 # Create a new class
-@router.post( "", response_model=ClassWithEnrollmentCode, status_code=status.HTTP_201_CREATED )
-def create_class( data: ClassCreate, db: Session = Depends(get_session), auth_session: AuthSession = Depends(require_session) ):
+@router.post("", response_model=ClassWithEnrollmentCode, status_code=status.HTTP_201_CREATED)
+def create_class(
+    data: ClassCreate,
+    response: Response,
+    db: Session = Depends(get_session),
+    auth_session: AuthSession = Depends(require_session),
+):
     # Retrieve the authenticated user
     current_user = db.get(User, auth_session.user_id)
 
@@ -60,11 +65,16 @@ def create_class( data: ClassCreate, db: Session = Depends(get_session), auth_se
 
     db.refresh(course)
 
+    response.headers["Cache-Control"] = "no-store"
     return course
 
 # Retrieve classes taught by or enrolled in by the current user
 @router.get("", response_model=list[ClassWithEnrollmentCode | ClassRead])
-def list_classes( db: Session = Depends(get_session), auth_session: AuthSession = Depends(require_session) ):
+def list_classes(
+    response: Response,
+    db: Session = Depends(get_session),
+    auth_session: AuthSession = Depends(require_session),
+):
     current_user = db.get(User, auth_session.user_id)
 
     if current_user is None:
@@ -97,11 +107,17 @@ def list_classes( db: Session = Depends(get_session), auth_session: AuthSession 
 
     courses = db.scalars(statement).all()
     response_schema = ClassWithEnrollmentCode if current_user.account_role == "Professor" else ClassRead
+    response.headers["Cache-Control"] = "no-store"
     return [response_schema.model_validate(course) for course in courses]
 
 # Retrieve the student roster for a specific class
-@router.get( "/{class_id}/roster", response_model=list[RosterStudentRead] )
-def get_class_roster( class_id: int, db: Session = Depends(get_session), auth_session: AuthSession = Depends(require_session) ):
+@router.get("/{class_id}/roster", response_model=list[RosterStudentRead])
+def get_class_roster(
+    class_id: int,
+    response: Response,
+    db: Session = Depends(get_session),
+    auth_session: AuthSession = Depends(require_session),
+):
     current_user = db.get(User, auth_session.user_id)
 
     if current_user is None:
@@ -131,6 +147,7 @@ def get_class_roster( class_id: int, db: Session = Depends(get_session), auth_se
         .order_by(User.name, User.id)
     )
 
+    response.headers["Cache-Control"] = "no-store"
     return db.scalars(statement).all()
 
 # Enroll a student in a class

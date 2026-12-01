@@ -1,6 +1,6 @@
 import httpx
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal, Slot
 from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
@@ -15,6 +15,25 @@ from desktop.ui.layouts import form_layout
 
 
 ENROLLMENT_CODE_ROLE = Qt.ItemDataRole.UserRole + 1
+
+
+class RosterRequestSignals(QObject):
+    finished = Signal(int, object)
+
+
+class RosterRequest(QRunnable):
+    def __init__(self, fetch_roster, class_id):
+        super().__init__()
+        self.fetch_roster = fetch_roster
+        self.class_id = class_id
+        self.signals = RosterRequestSignals()
+
+    def run(self):
+        try:
+            students = self.fetch_roster(self.class_id)
+        except (httpx.HTTPError, ValueError):
+            students = None
+        self.signals.finished.emit(self.class_id, students)
 
 
 class MyClassesPage(FeaturePage):
@@ -139,13 +158,15 @@ class MyClassesPage(FeaturePage):
         )
 
         # Connect class selection to roster retrieval
-        self.table.itemSelectionChanged.connect(self.show_selected_class)
+        self.roster_request_pending = False
         self.roster_timer = QTimer(self)
         self.roster_timer.setInterval(5000)
         self.roster_timer.timeout.connect(self.load_roster)
+        self.table.itemSelectionChanged.connect(self.show_selected_class)
 
     def showEvent(self, event):
         super().showEvent(event)
+        self.load_roster()
         self.update_roster_timer()
 
     def hideEvent(self, event):
@@ -158,12 +179,17 @@ class MyClassesPage(FeaturePage):
         else:
             self.roster_timer.stop()
 
-    def show_selected_class(self):
+    def selected_class(self):
         rows = self.table.selectionModel().selectedRows()
-        item = self.table.item(rows[0].row(), 0) if rows else None
+        return self.table.item(rows[0].row(), 0) if rows else None
+
+    def show_selected_class(self):
+        item = self.selected_class()
         code = item.data(ENROLLMENT_CODE_ROLE) if item is not None else None
         self.enrollment_code.setText(code or "")
         self.roster_table.setRowCount(0)
+        message = "Loading student roster…" if item is not None else "Select a class to view its roster."
+        self.roster_status.setText(message)
         self.load_roster()
         self.update_roster_timer()
 
@@ -210,29 +236,28 @@ class MyClassesPage(FeaturePage):
         )
 
     def load_roster(self):
-        selected_rows = self.table.selectionModel().selectedRows()
-
-        if not selected_rows:
-            self.roster_status.setText(
-                "Select a class to view its roster."
-            )
+        class_item = self.selected_class()
+        if class_item is None or not self.isVisible() or self.roster_request_pending:
             return
 
-        row = selected_rows[0].row()
+        request = RosterRequest(
+            self.api_client.get_class_roster,
+            class_item.data(Qt.ItemDataRole.UserRole),
+        )
+        request.signals.finished.connect(self.show_roster, Qt.ConnectionType.QueuedConnection)
+        self.roster_request_pending = True
+        QThreadPool.globalInstance().start(request)
 
-        # Retrieve the selected class information
-        class_item = self.table.item(row, 0)
-
-        if class_item is None:
+    @Slot(int, object)
+    def show_roster(self, class_id, students):
+        self.roster_request_pending = False
+        class_item = self.selected_class()
+        if class_item is None or not self.isVisible():
             return
-
-        class_id = class_item.data(Qt.ItemDataRole.UserRole)
-        class_name = class_item.text()
-
-        try:
-            students = self.api_client.get_class_roster(class_id)
-
-        except (httpx.HTTPError, ValueError):
+        if class_item.data(Qt.ItemDataRole.UserRole) != class_id:
+            self.load_roster()
+            return
+        if students is None:
             self.roster_table.setRowCount(0)
             self.roster_status.setText(
                 "Unable to retrieve student roster."
@@ -250,6 +275,6 @@ class MyClassesPage(FeaturePage):
                 else:
                     item.setText(student[field])
 
-        self.roster_status.setText(
-            f"{class_name} | {len(students)} enrolled students"
-        )
+        student_count = len(students)
+        student_label = "student" if student_count == 1 else "students"
+        self.roster_status.setText(f"{class_item.text()} | {student_count} enrolled {student_label}")

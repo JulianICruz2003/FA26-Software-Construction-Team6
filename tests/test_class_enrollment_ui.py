@@ -1,3 +1,5 @@
+from threading import Event
+from time import monotonic
 from unittest.mock import Mock
 
 import httpx
@@ -11,6 +13,13 @@ from desktop.pages.student_classes import StudentClassesPage
 
 CODE = "827eba44-349b-48e3-bb57-f31ad30a4540"
 COURSE = {"id": 7, "course_name": "Field Methods", "crn": "12345", "semester": "Fall 2026"}
+
+
+def wait_for_ui(condition):
+    deadline = monotonic() + 2
+    while not condition() and monotonic() < deadline:
+        QTest.qWait(10)
+    assert condition()
 
 
 @pytest.mark.parametrize(("status", "message"), [
@@ -69,7 +78,7 @@ def test_professor_roster_refreshes_while_selected_and_visible(qt_widget):
     page.show()
     page.load_classes()
     assert not page.roster_timer.isActive()
-    page.roster_timer.setInterval(1)
+    page.roster_timer.setInterval(20)
     page.table.selectRow(0)
     assert page.enrollment_code.text() == CODE
     assert page.enrollment_code.isReadOnly()
@@ -77,13 +86,44 @@ def test_professor_roster_refreshes_while_selected_and_visible(qt_widget):
     assert page.roster_timer.isActive()
 
     api.get_class_roster.return_value = [{"name": "Enrolled Student", "email": "student@example.com"}]
-    QTest.qWait(20)
+    wait_for_ui(lambda: page.roster_table.rowCount() == 1)
     assert page.roster_table.item(0, 0).text() == "Enrolled Student"
 
     api.get_class_roster.return_value = []
-    QTest.qWait(20)
-    assert page.roster_table.rowCount() == 0
+    wait_for_ui(lambda: page.roster_table.rowCount() == 0)
     api.get_class_roster.assert_called_with(COURSE["id"])
 
     page.hide()
     assert not page.roster_timer.isActive()
+
+
+def test_slow_roster_request_does_not_block_or_populate_another_class(qt_widget):
+    second_course = {**COURSE, "id": 8, "course_name": "Lab Methods"}
+    first_started = Event()
+    release_first = Event()
+    api = Mock()
+    api.get_classes.return_value = [COURSE, second_course]
+
+    def get_roster(class_id):
+        if class_id == COURSE["id"]:
+            first_started.set()
+            release_first.wait(3)
+            return [{"name": "First Student", "email": "first@example.com"}]
+        return [{"name": "Second Student", "email": "second@example.com"}]
+
+    api.get_class_roster.side_effect = get_roster
+    page = qt_widget(MyClassesPage, api)
+    page.show()
+    page.load_classes()
+    try:
+        page.table.selectRow(0)
+        wait_for_ui(first_started.is_set)
+        assert page.roster_status.text() == "Loading student roster…"
+        page.table.selectRow(1)
+        api.get_class_roster.assert_called_once_with(COURSE["id"])
+    finally:
+        release_first.set()
+
+    wait_for_ui(lambda: page.roster_table.rowCount() == 1)
+    assert page.roster_table.item(0, 0).text() == "Second Student"
+    api.get_class_roster.assert_called_with(second_course["id"])
