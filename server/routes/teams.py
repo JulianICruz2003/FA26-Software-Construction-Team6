@@ -1,12 +1,13 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from server.database import get_session
-from server.models import User, ProjectMembership
+from server.models import Project, User, ProjectMembership, Task
 from server.project_access import OWNER_ROLE, require_project
+
 from server.schemas import TeamMemberCreate, TeamMemberRead
 
 
@@ -106,6 +107,14 @@ def remove_member(
     if membership is None or membership.project_id != project_id:
         raise HTTPException(404, "Membership not found")
 
+    db.execute(
+        update(Task)
+        .where(
+            Task.project_id == project_id,
+            Task.assignee_id == membership.user_id,
+        )
+        .values(assignee_id=None, assigned_at=None)
+    )
     if membership.project_role == OWNER_ROLE:
         raise HTTPException(409, "The project creator cannot be removed.")
 
