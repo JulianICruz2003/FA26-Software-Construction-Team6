@@ -153,6 +153,7 @@ class MainWindow(QMainWindow):
 
     def add_project_pages(self, *, student):
         self.project_workspace = ProjectWorkspacePage(self.api_client)
+        self.signed_out.connect(self.project_workspace.files_tab.clear_project)
         workspace = QWidget()
         layout = vertical_layout(workspace, spacing=tokens.SM)
         self.project_browser = "My Projects" if student else "Shared Projects"

@@ -13,9 +13,8 @@ from desktop.ui.theme import apply_theme
 def main():
     app = QApplication(sys.argv)
     apply_theme(app)
-    api_client = ApiClient()
-
     while True:
+        api_client = ApiClient()
         # Require sign in before showing the main window
         login = LoginDialog(api_client)
         if login.exec() != QDialog.DialogCode.Accepted:
