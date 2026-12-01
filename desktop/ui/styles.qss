@@ -51,6 +51,10 @@ QLineEdit:focus, QTextEdit:focus, QComboBox:focus,
 QDateEdit:focus, QSpinBox:focus { border: ${focus_width}px solid $focus; padding: ${focus_padding}px;}
 QLineEdit:disabled, QTextEdit:disabled, QComboBox:disabled,
 QDateEdit:disabled, QSpinBox:disabled { background: $disabled; color: $disabled_text;}
+QLineEdit[uiInvalid="true"],
+QTextEdit[uiInvalid="true"] {
+    border-color: $error;
+}
 QLabel[uiTone] { padding: ${xs}px ${sm}px; border-radius: ${radius}px; }
 QLabel[uiTone="info"] { color: $info; background: $info_bg; }
 QLabel[uiTone="success"] { color: $success; background: $success_bg; }
