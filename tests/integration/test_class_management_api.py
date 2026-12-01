@@ -1,3 +1,5 @@
+from uuid import UUID
+
 import pytest
 from sqlalchemy import text
 
@@ -5,6 +7,10 @@ from server.models import ClassRoster, CourseClass, Project
 
 
 CLASS_FIELDS = {"course_name": "Field Methods", "crn": "01234", "semester": "Fall 2026"}
+
+
+def public_course(course):
+    return {key: value for key, value in course.items() if key != "enrollment_code"}
 
 
 @pytest.fixture
@@ -15,7 +21,7 @@ def managed_class(api, account_session):
     assert course.status_code == 201, course.text
     course = course.json()
     enrollment = api.post("/classes/join", headers=student, json={
-        "crn": course["crn"], "semester": course["semester"],
+        "enrollment_code": course["enrollment_code"],
     })
     assert enrollment.status_code == 201, enrollment.text
     return f"/classes/{course['id']}", course, professor, student, student_id
@@ -38,7 +44,7 @@ def test_class_management_rejects_unauthorized_or_missing_class(
     )
     assert response.status_code == expected
     assert api.get("/classes", headers=professor).json() == [course]
-    assert api.get("/classes", headers=student).json() == [course]
+    assert api.get("/classes", headers=student).json() == [public_course(course)]
 
 
 @pytest.mark.parametrize(("field", "value"), [
@@ -63,12 +69,13 @@ def test_edit_class_preserves_enrollments_and_project_access(api, db_connection,
     response = api.put(path, headers=professor, json=edits)
     assert response.status_code == 200, response.text
     updated = dict(course, **dict(edits, course_name="River Science"))
-    assert response.json() == updated
+    assert response.json() == public_course(updated)
     row = db_connection.execute(
         CourseClass.__table__.select().where(CourseClass.id == course["id"])
     ).mappings().one()
-    assert dict(row) == updated
-    assert api.get("/classes", headers=student).json() == [updated]
+    assert dict(row) == dict(updated, enrollment_code=UUID(course["enrollment_code"]))
+    assert api.get("/classes", headers=professor).json() == [updated]
+    assert api.get("/classes", headers=student).json() == [public_course(updated)]
     assert [student["id"] for student in api.get(f"{path}/roster", headers=professor).json()] == [
         student_id
     ]
@@ -120,11 +127,15 @@ def test_delete_class_is_atomic(api, db_connection, managed_class, dependency):
     )
     if dependency:
         assert enrollment == class_id
-        assert api.get("/classes", headers=student).json() == [course]
+        assert api.get("/classes", headers=student).json() == [public_course(course)]
     else:
         assert enrollment is None
         assert api.get("/classes", headers=student).json() == []
         assert api.get("/classes", headers=professor).json() == []
+        join = api.post("/classes/join", headers=student, json={
+            "enrollment_code": course["enrollment_code"],
+        })
+        assert join.status_code == 404
     if dependency == "project":
         assert db_connection.scalar(
             Project.__table__.select().where(Project.id == project_id)

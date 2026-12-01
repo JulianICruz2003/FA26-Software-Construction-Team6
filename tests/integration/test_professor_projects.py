@@ -17,7 +17,7 @@ def test_professor_access_across_taught_classes_and_explicit_membership(api, acc
         )
     ]
     for course in (first, second):
-        create("/classes/join", student, crn=course["crn"], semester=course["semester"])
+        create("/classes/join", student, enrollment_code=course["enrollment_code"])
     taught_projects = [
         create(f"/classes/{course['id']}/projects", student, name=name)
         for course, name in ((first, "River Survey"), (second, "Town Map"), (first, "Field Notes"))

@@ -1,5 +1,6 @@
 """Initial database model. Project APIs are not implemented yet."""
 from datetime import date, datetime
+from uuid import UUID
 
 from sqlalchemy import BigInteger, Date, DateTime, String, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -193,8 +194,14 @@ class CourseClass(Base):
         nullable=False
     )
 
+    enrollment_code: Mapped[UUID] = mapped_column(
+        server_default=text("gen_random_uuid()"),
+        nullable=False,
+    )
+
     __table_args__ = (
         UniqueConstraint("crn", "semester"),
+        UniqueConstraint("enrollment_code", name="uq_classes_enrollment_code"),
     )
 
 class ClassRoster(Base):

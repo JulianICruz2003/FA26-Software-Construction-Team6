@@ -1,3 +1,4 @@
+from time import monotonic
 from unittest.mock import Mock
 
 import httpx
@@ -86,6 +87,10 @@ def test_professor_class_selection_roster_search_and_workspace(qt_widget):
 
     window.navigate("My Classes")
     classes.table.selectRow(0)
+    deadline = monotonic() + 2
+    while classes.roster_table.rowCount() == 0 and monotonic() < deadline:
+        QTest.qWait(10)
+    assert classes.roster_table.rowCount() == 1
     api.get_class_roster.assert_called_with(courses[0]["id"])
     assert classes.roster_table.item(0, 0).text() == "Sam Rivers"
     assert classes.roster_table.item(0, 1).text() == "sam@example.com"

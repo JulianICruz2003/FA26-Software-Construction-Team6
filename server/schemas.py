@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator, model_validator
+from pydantic import UUID4, BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator, model_validator
 
 from shared.registration import normalize_university_email, validate_new_password
 
@@ -218,6 +218,10 @@ class ClassRead(ClassCreate):
 
     model_config = ConfigDict(from_attributes=True)
 
+class ClassWithEnrollmentCode(ClassRead):
+    enrollment_code: UUID4
+
+
 class RosterStudentRead(BaseModel):
     id: int
     name: str
@@ -226,10 +230,7 @@ class RosterStudentRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 class ClassJoin(BaseModel):
-    crn: str = Field(pattern=r"^[0-9]{5}$")
-    semester: str = Field(
-        pattern=r"^(Spring|Summer|Fall) (20[0-9]{2}|2100)$"
-    )
+    enrollment_code: UUID4
 
 
 class Login(AuthEmail):

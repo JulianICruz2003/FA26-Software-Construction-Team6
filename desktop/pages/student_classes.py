@@ -11,7 +11,8 @@ from PySide6.QtWidgets import (
 )
 
 from desktop.pages.dashboard import FeaturePage
-from desktop.ui.components import FeedbackLabel
+from desktop.ui.components import FeedbackLabel, button
+from desktop.ui.layouts import confirm_removal
 
 
 class StudentClassesPage(FeaturePage):
@@ -27,9 +28,9 @@ class StudentClassesPage(FeaturePage):
         self.status.deleteLater()
         self.status = FeedbackLabel()
         self.layout_box.insertWidget(1, self.status)
-        self.join_status = FeedbackLabel()
-        self.join_status.hide()
-        self.layout_box.insertWidget(2, self.join_status)
+        self.enrollment_status = FeedbackLabel()
+        self.enrollment_status.hide()
+        self.layout_box.insertWidget(2, self.enrollment_status)
         self.add_action("Refresh Classes", self.load_classes)
 
         # Classes table
@@ -83,8 +84,55 @@ class StudentClassesPage(FeaturePage):
             self.layout_box.count() - 1, 0
         )
 
+        self.leave_button = button("Leave Class", "danger")
+        self.leave_button.setEnabled(False)
+        self.leave_button.clicked.connect(self.leave_class)
+        self.table.itemSelectionChanged.connect(self.update_leave_action)
+        self.layout_box.insertWidget(
+            self.layout_box.count() - 1,
+            self.leave_button,
+            alignment=Qt.AlignmentFlag.AlignLeft,
+        )
+
+    def update_leave_action(self):
+        self.leave_button.setEnabled(bool(self.table.selectionModel().selectedRows()))
+
+    def leave_class(self):
+        selected = self.table.selectionModel().selectedRows()
+        if not selected:
+            return
+
+        course = self.table.item(selected[0].row(), 0)
+        class_id = course.data(Qt.ItemDataRole.UserRole)
+        name = course.text()
+        if not confirm_removal(self, f"Leave {name}?", title="Leave Class", action="Leave Class"):
+            return
+
+        try:
+            self.api_client.leave_class(class_id)
+        except httpx.HTTPStatusError as exc:
+            code = exc.response.status_code
+            if code == 404:
+                self.load_classes()
+                message = "You are no longer enrolled in this class."
+            elif code == 401:
+                message = "Your session has expired. Please sign in again."
+            elif code == 403:
+                message = "Only students can leave classes."
+            else:
+                message = "Unable to leave class. Refresh My Classes to check your enrollment."
+            self.enrollment_status.set_feedback(message, "error")
+        except httpx.RequestError:
+            self.enrollment_status.set_feedback(
+                "Unable to connect to the server. Refresh My Classes to check your enrollment.", "error"
+            )
+        else:
+            self.load_classes()
+            self.enrollment_status.set_feedback(f"You left {name}.", "success")
+        self.enrollment_status.show()
+
     def load_classes(self):
-        self.join_status.hide()
+        self.enrollment_status.hide()
         self.table.setRowCount(0)
         self.status.set_feedback("Loading enrolled classes…", "info")
         self.status.repaint()

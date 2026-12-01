@@ -43,10 +43,11 @@ def test_enrollment_membership_and_professor_access(api, account_session, db_con
     other_course = post("/classes", other_professor, course_name="Mapping", crn="56789", semester="Fall 2026")
     course_path = f"/classes/{course['id']}"
     for headers in (alice, bob):
-        post("/classes/join", headers, crn=course["crn"], semester=course["semester"])
-    post("/classes/join", bob, crn=other_course["crn"], semester=other_course["semester"])
+        post("/classes/join", headers, enrollment_code=course["enrollment_code"])
+    post("/classes/join", bob, enrollment_code=other_course["enrollment_code"])
 
-    assert api.get("/classes", headers=alice, params={"student_id": bob_id}).json() == [course]
+    student_course = {key: value for key, value in course.items() if key != "enrollment_code"}
+    assert api.get("/classes", headers=alice, params={"student_id": bob_id}).json() == [student_course]
     assert api.get("/classes", headers=outsider).json() == []
     assert api.get("/classes", headers=professor).json() == [course]
     roster = api.get(f"{course_path}/roster", headers=professor)
