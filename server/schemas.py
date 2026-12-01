@@ -190,6 +190,16 @@ class ClassCreate(BaseModel):
     )
 
 
+class ClassUpdate(ClassCreate):
+    @field_validator("course_name")
+    @classmethod
+    def validate_course_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Course name cannot be blank")
+        return value
+
+
 class ClassRead(ClassCreate):
     id: int
     professor_id: int

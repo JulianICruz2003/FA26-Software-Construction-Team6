@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from server.database import get_session
-from server.schemas import ClassCreate, ClassRead, ClassJoin, RosterStudentRead, ProjectCreate, ProjectRead
+from server.schemas import ClassCreate, ClassUpdate, ClassRead, ClassJoin, RosterStudentRead, ProjectCreate, ProjectRead
 from server.auth import require_session, authentication_required
 from server.models import CourseClass, User, AuthSession, ClassRoster, Project
 from server.project_access import save_project
@@ -238,10 +238,11 @@ def create_class_project(
     project = Project(**data.model_dump(), class_id=class_id)
     return save_project(db, project, current_user.id)
 
+
 @router.put("/{class_id}", response_model=ClassRead)
 def update_class(
     class_id: int,
-    data: ClassCreate,
+    data: ClassUpdate,
     db: Session = Depends(get_session),
     auth_session: AuthSession = Depends(require_session)
 ):
@@ -256,7 +257,7 @@ def update_class(
             detail="Only professors can edit classes."
         )
 
-    course = db.get(CourseClass, class_id)
+    course = db.get(CourseClass, class_id, with_for_update=True)
 
     if course is None or course.professor_id != current_user.id:
         raise HTTPException(
@@ -274,14 +275,17 @@ def update_class(
     except IntegrityError as exc:
         db.rollback()
 
-        raise HTTPException(
-            status_code=409,
-            detail="A class with this CRN already exists."
-        ) from exc
+        if getattr(exc.orig, "sqlstate", getattr(exc.orig, "pgcode", None)) == "23505":
+            raise HTTPException(
+                status_code=409,
+                detail="A class with this CRN already exists for this semester."
+            ) from exc
+        raise
 
     db.refresh(course)
 
     return course
+
 
 @router.delete(
     "/{class_id}",
@@ -303,7 +307,7 @@ def delete_class(
             detail="Only professors can delete classes."
         )
 
-    course = db.get(CourseClass, class_id)
+    course = db.get(CourseClass, class_id, with_for_update=True)
 
     if course is None or course.professor_id != current_user.id:
         raise HTTPException(
@@ -311,20 +315,18 @@ def delete_class(
             detail="Class not found."
         )
 
-    project = db.scalars(
-        select(Project).where(Project.class_id == class_id)
-    ).first()
-
-    if project is not None:
+    # The class row lock serializes deletion with inserts that reference it.
+    project_id = db.scalar(
+        select(Project.id).where(Project.class_id == class_id).limit(1)
+    )
+    if project_id is not None:
         raise HTTPException(
             status_code=409,
             detail="Cannot delete a class containing projects."
         )
 
     try:
-        db.query(ClassRoster).filter(
-            ClassRoster.class_id == class_id
-        ).delete()
+        db.execute(delete(ClassRoster).where(ClassRoster.class_id == class_id))
 
         db.delete(course)
         db.commit()
@@ -332,7 +334,9 @@ def delete_class(
     except IntegrityError as exc:
         db.rollback()
 
-        raise HTTPException(
-            status_code=409,
-            detail="Unable to delete class."
-        ) from exc
+        if getattr(exc.orig, "sqlstate", getattr(exc.orig, "pgcode", None)) == "23503":
+            raise HTTPException(
+                status_code=409,
+                detail="Cannot delete a class with dependent records."
+            ) from exc
+        raise

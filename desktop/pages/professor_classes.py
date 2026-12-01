@@ -26,7 +26,8 @@ class MyClassesPage(FeaturePage):
     def __init__(self, api_client):
         super().__init__(
             "My Classes",
-            "View and manage the courses you teach."
+            "View and manage the courses you teach.",
+            scrollable=True,
         )
 
         self.api_client = api_client
@@ -306,7 +307,7 @@ class MyClassesPage(FeaturePage):
 
         self.management_feedback.hide()
         dialog = QDialog(self)
-        _, form = dialog_form(dialog, "Class Details")
+        layout, form = dialog_form(dialog, "Class Details")
         for label, value in (
             ("Course name", course["course_name"]),
             ("CRN", course["crn"]),
@@ -317,7 +318,7 @@ class MyClassesPage(FeaturePage):
             form.addRow(label, text_label(value))
         close = button("Close")
         close.clicked.connect(dialog.accept)
-        dialog.layout().addWidget(close, alignment=Qt.AlignmentFlag.AlignRight)
+        layout.addWidget(close, alignment=Qt.AlignmentFlag.AlignRight)
         dialog.exec()
 
     def edit_class(self):
