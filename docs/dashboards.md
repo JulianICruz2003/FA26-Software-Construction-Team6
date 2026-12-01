@@ -94,3 +94,17 @@ inferred or assigned. The schema and Alembic revision chain are unchanged.
 5. Stop the API, refresh the dashboard and Class Projects, then restart the API
    and retry. Check the three professor pages at the smallest window size and
    with display scaling enabled.
+
+### Class management acceptance
+
+1. Select a taught class in My Classes. Open **View Details** and compare the
+   class information and counts with the roster and project list.
+2. Open **Edit Class** and check that the current name, CRN, term, and year
+   are prefilled. Try a blank name or invalid CRN, then save a valid edit.
+   Reopen the dashboard and verify the updated class. Sign in as an enrolled
+   student and refresh My Classes to check that the enrollment is still present.
+3. Select a class with projects and confirm deletion. Verify that the error
+   leaves projects and enrolled students in place.
+4. Select a class with no projects and cancel deletion once. Confirm on the
+   second attempt and verify that the class and its roster are cleared. Repeat
+   at the minimum window size and with display scaling enabled.

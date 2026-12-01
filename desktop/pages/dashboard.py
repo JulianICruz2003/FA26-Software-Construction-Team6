@@ -79,9 +79,14 @@ class DashboardPage(QScrollArea):
 
 
 class FeaturePage(QWidget):
-    def __init__(self, title, description):
+    def __init__(self, title, description, *, scrollable=False):
         super().__init__()
-        self.layout_box = vertical_layout(self)
+        content = self
+        if scrollable:
+            area = QScrollArea()
+            content = scroll_content(area)
+            vertical_layout(self, margin=0, spacing=0).addWidget(area)
+        self.layout_box = vertical_layout(content)
         header = PageHeader(title)
         self.title = header.title
         self.status = text_label(description, "muted")

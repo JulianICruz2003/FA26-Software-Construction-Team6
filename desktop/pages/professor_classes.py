@@ -7,12 +7,17 @@ from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QHeaderView,
-    QAbstractItemView
+    QAbstractItemView,
+    QHBoxLayout,
+    QDialog,
 )
 
+from desktop.dialogs.edit_class import EditClassDialog, class_request_error
 from desktop.pages.dashboard import FeaturePage
 from desktop.pages.projects import projects_for_classes
+from desktop.ui import tokens
 from desktop.ui.components import FeedbackLabel, button, text_label
+from desktop.ui.layouts import confirm_removal, dialog_form
 
 
 class MyClassesPage(FeaturePage):
@@ -21,7 +26,8 @@ class MyClassesPage(FeaturePage):
     def __init__(self, api_client):
         super().__init__(
             "My Classes",
-            "View and manage the courses you teach."
+            "View and manage the courses you teach.",
+            scrollable=True,
         )
 
         self.api_client = api_client
@@ -142,10 +148,31 @@ class MyClassesPage(FeaturePage):
         # Connect class selection to roster retrieval
         self.table.itemSelectionChanged.connect(self.load_roster)
 
+        self.details_button = button("View Details")
+        self.edit_button = button("Edit Class")
+        self.delete_button = button("Delete Class", "danger")
+        self.management_buttons = (self.details_button, self.edit_button, self.delete_button)
+        self.details_button.clicked.connect(self.view_details)
+        self.edit_button.clicked.connect(self.edit_class)
+        self.delete_button.clicked.connect(self.delete_class)
+
+        actions = QHBoxLayout()
+        actions.setSpacing(tokens.SM)
+        for control in self.management_buttons:
+            control.setEnabled(False)
+            actions.addWidget(control)
+        actions.addStretch()
+        self.layout_box.insertLayout(5, actions)
+        self.management_feedback = FeedbackLabel()
+        self.management_feedback.hide()
+        self.layout_box.insertWidget(6, self.management_feedback)
+
     def load_classes(self):
         # Remove previously displayed records
+        self.table.clearSelection()
         self.table.setRowCount(0)
         self.project_feedback.hide()
+        self.management_feedback.hide()
 
         try:
             classes = self.api_client.get_classes()
@@ -213,6 +240,8 @@ class MyClassesPage(FeaturePage):
 
         class_item = self.selected_class()
         self.view_projects.setEnabled(class_item is not None)
+        for control in self.management_buttons:
+            control.setEnabled(class_item is not None)
         if class_item is None:
             self.roster_status.setText("Select a class to view its roster.")
             return
@@ -246,3 +275,86 @@ class MyClassesPage(FeaturePage):
         self.roster_status.setText(
             f"{class_name} | {len(students)} enrolled students"
         )
+
+
+    def show_management_feedback(self, message, tone):
+        self.management_feedback.set_feedback(message, tone)
+        self.management_feedback.show()
+
+    def view_details(self):
+        item = self.selected_class()
+        if item is None:
+            return
+        class_id = item.data(Qt.ItemDataRole.UserRole)
+        try:
+            course = next(
+                (course for course in self.api_client.get_classes() if course["id"] == class_id),
+                None,
+            )
+            if course is None:
+                self.load_classes()
+                self.show_management_feedback("Class not found.", "error")
+                return
+            students = self.api_client.get_class_roster(class_id)
+        except (httpx.HTTPError, ValueError):
+            self.show_management_feedback("Unable to retrieve class details.", "error")
+            return
+
+        try:
+            project_count = str(len(projects_for_classes(self.api_client, [course])))
+        except (httpx.HTTPError, ValueError):
+            project_count = "Unavailable"
+
+        self.management_feedback.hide()
+        dialog = QDialog(self)
+        layout, form = dialog_form(dialog, "Class Details")
+        for label, value in (
+            ("Course name", course["course_name"]),
+            ("CRN", course["crn"]),
+            ("Semester", course["semester"]),
+            ("Enrolled students", str(len(students))),
+            ("Associated projects", project_count),
+        ):
+            form.addRow(label, text_label(value))
+        close = button("Close")
+        close.clicked.connect(dialog.accept)
+        layout.addWidget(close, alignment=Qt.AlignmentFlag.AlignRight)
+        dialog.exec()
+
+    def edit_class(self):
+        item = self.selected_class()
+        if item is None:
+            return
+        row = item.row()
+        course = {
+            "id": item.data(Qt.ItemDataRole.UserRole),
+            "course_name": item.text(),
+            "crn": self.table.item(row, 1).text(),
+            "semester": self.table.item(row, 2).text(),
+        }
+        dialog = EditClassDialog(self, self.api_client, course)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.load_classes()
+            self.show_management_feedback("Class updated successfully.", "success")
+
+    def delete_class(self):
+        item = self.selected_class()
+        if item is None:
+            return
+        class_id = item.data(Qt.ItemDataRole.UserRole)
+        if not confirm_removal(
+            self,
+            f"Delete {item.text()}? This also removes its student enrollment records. "
+            "This action cannot be undone. Classes containing projects cannot be deleted.",
+            title="Delete Class",
+        ):
+            return
+
+        try:
+            self.api_client.delete_class(class_id)
+        except httpx.HTTPError as error:
+            self.show_management_feedback(class_request_error(error, deleting=True), "error")
+            return
+
+        self.load_classes()
+        self.show_management_feedback("Class deleted successfully.", "success")
