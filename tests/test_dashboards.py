@@ -77,6 +77,8 @@ def test_login_dashboard_navigation(qt_widget, role, dashboard_type, navigation,
         page = window.page_by_name[destination]
         if destination == "My Projects":
             assert page.load_status.text() == "You have no personal projects yet."
+        elif destination == "Class Projects":
+            assert page.load_status.text() == "Your classes have no associated projects yet."
         else:
             assert page.status.text()
 

@@ -76,13 +76,13 @@ class MainWindow(QMainWindow):
                 "Join Class" if role == "Student" else "Create Class",
                 lambda: self.navigate("Join Class" if role == "Student" else "Create Class"),
             )
-            
+
+            dashboard.project_opened.connect(self.show_project_workspace)
             if role == "Student":
                 navigation = (
                     "Dashboard", "My Classes", "My Projects", "My Tasks",
                     "Project Workspace", "Settings",
                 )
-                dashboard.project_opened.connect(self.show_project_workspace)
                 self.page_by_name["My Tasks"].add_action(
                     "Open Project Tasks", self.show_project_tasks
                 )
@@ -92,6 +92,8 @@ class MainWindow(QMainWindow):
                     "Project Workspace", "Reviews / Progress", "Settings",
                 )
 
+                self.page_by_name["Class Projects"].project_opened.connect(self.show_project_workspace)
+                self.page_by_name["My Classes"].projects_requested.connect(self.show_class_projects)
                 self.page_by_name["Create Class"].view_button.clicked.connect(
                     lambda: self.navigate("My Classes")
                 )
@@ -120,7 +122,7 @@ class MainWindow(QMainWindow):
         self.page_by_name[name] = widget
         self.pages.addWidget(widget)
 
-    def navigate(self, name):
+    def navigate(self, name, *, class_id=None):
         if name == "Join Class":
             self.show_join_class()
             return
@@ -132,13 +134,16 @@ class MainWindow(QMainWindow):
             "Shared Projects": "Project Workspace",
         }.get(name, name)
         self.navigation_buttons[sidebar_name].setChecked(True)
-        if name in ("My Projects", "Shared Projects"):
-            page.load_projects()
+        if name in ("My Projects", "Shared Projects", "Class Projects"):
+            page.load_projects(class_id=class_id)
         if name == "My Classes" and isinstance(page, (MyClassesPage, StudentClassesPage)):
             page.load_classes()
 
-        if name == "Dashboard" and isinstance(page, StudentDashboard):
+        if name == "Dashboard" and isinstance(page, (StudentDashboard, ProfessorDashboard)):
             page.refresh()
+
+    def show_class_projects(self, class_id):
+        self.navigate("Class Projects", class_id=class_id)
 
     def add_project_pages(self, *, student):
         self.project_workspace = ProjectWorkspacePage(self.api_client)
