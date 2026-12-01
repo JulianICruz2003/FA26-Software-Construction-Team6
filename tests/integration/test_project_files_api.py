@@ -124,7 +124,7 @@ def test_uploaders_owners_and_teaching_professors_can_delete(api, storage, proje
     }).json()
     for headers in (owner, member):
         enrolled = api.post("/classes/join", headers=headers, json={
-            "crn": course["crn"], "semester": course["semester"],
+            "enrollment_code": course["enrollment_code"],
         })
         assert enrolled.status_code == 201
     class_project = api.post(f"/classes/{course['id']}/projects", headers=owner,

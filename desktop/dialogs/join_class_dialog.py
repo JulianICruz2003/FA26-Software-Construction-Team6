@@ -1,14 +1,8 @@
 import httpx
 
-from datetime import date
-from PySide6.QtWidgets import (
-    QDialog,
-    QDialogButtonBox,
-    QLineEdit,
-    QComboBox,
-    QSpinBox,
-    QHBoxLayout
-)
+from uuid import UUID
+
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLineEdit
 
 from desktop.ui.components import FeedbackLabel
 from desktop.ui.layouts import dialog_form, dialog_buttons
@@ -25,29 +19,11 @@ class JoinClassDialog(QDialog):
         layout, form = dialog_form(
             self,
             "Join Class",
-            "Enter the course information to enroll in a class."
+            "Enter the enrollment code shared by your professor."
         )
 
-        # CRN input
-        self.crn = QLineEdit()
-        self.crn.setPlaceholderText("Enter course CRN")
-        self.crn.setMaxLength(5)
-
-        # Semester dropdown
-        self.semester = QComboBox()
-        self.semester.addItems(["Spring", "Summer", "Fall"])
-
-        # Year input
-        self.year = QSpinBox()
-        self.year.setRange(2000, 2100)
-        self.year.setValue(date.today().year)
-
-        semester_layout = QHBoxLayout()
-        semester_layout.addWidget(self.semester)
-        semester_layout.addWidget(self.year)
-
-        form.addRow("Course CRN:", self.crn)
-        form.addRow("Semester:", semester_layout)
+        self.enrollment_code = QLineEdit()
+        form.addRow("&Enrollment code", self.enrollment_code)
 
         # Feedback
         self.feedback = FeedbackLabel()
@@ -67,26 +43,22 @@ class JoinClassDialog(QDialog):
         layout.addWidget(actions)
 
     def join_class(self):
-        crn = self.crn.text().strip()
-        semester = (
-            f"{self.semester.currentText()} {self.year.value()}"
-        )
-
-        # Validate input
-        if not crn.isascii() or not crn.isdigit() or len(crn) != 5:
-            self.show_error("CRN must contain five digits.")
+        try:
+            code = UUID(self.enrollment_code.text().strip())
+            if code.version != 4:
+                raise ValueError
+        except ValueError:
+            self.show_error("Enter a valid enrollment code.")
             return
 
         try:
-            self.joined_course = self.api_client.join_class(
-                crn, semester
-            )
+            self.joined_course = self.api_client.join_class(str(code))
 
         except httpx.HTTPStatusError as exc:
             code = exc.response.status_code
 
             if code == 404:
-                message = "No class found with this CRN and semester."
+                message = "No class found with this enrollment code."
             elif code == 409:
                 message = "You are already enrolled in this class."
             elif code == 403:
@@ -94,7 +66,7 @@ class JoinClassDialog(QDialog):
             elif code == 401:
                 message = "Your session has expired. Please sign in again."
             elif code == 422:
-                message = "Invalid class information."
+                message = "Enter a valid enrollment code."
             else:
                 message = "Unable to join class."
 
@@ -103,6 +75,10 @@ class JoinClassDialog(QDialog):
 
         except httpx.RequestError:
             self.show_error("Unable to connect to the server.")
+            return
+
+        except ValueError:
+            self.show_error("Unable to read the server response. Refresh My Classes to check your enrollment.")
             return
 
         # Only close after successful enrollment

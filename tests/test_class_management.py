@@ -1,9 +1,11 @@
 import json
+from time import monotonic
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import httpx
 import pytest
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel
 
 from desktop.dialogs.edit_class import EditClassDialog
@@ -23,8 +25,17 @@ def classes_page(qt_widget):
     api.get_class_roster.return_value = [{"name": "Sam Lee", "email": "sam@example.com"}]
     page = qt_widget(professor_classes.MyClassesPage, api)
     page.resize(*tokens.WINDOW_MINIMUM)
+    page.show()
     page.load_classes()
     return page, api
+
+
+
+def wait_for_roster(page):
+    deadline = monotonic() + 2
+    while page.roster_table.rowCount() == 0 and monotonic() < deadline:
+        QTest.qWait(10)
+    assert page.roster_table.rowCount() == 1
 
 
 def test_management_actions_use_selection_and_preserve_roster_and_project_link(
@@ -35,6 +46,7 @@ def test_management_actions_use_selection_and_preserve_roster_and_project_link(
     page.table.selectRow(1)
     assert all(control.isEnabled() for control in page.management_buttons)
     assert page.table.item(1, 3).text() == "1"
+    wait_for_roster(page)
     assert page.roster_table.item(0, 0).text() == "Sam Lee"
     projects_requested = Mock()
     page.projects_requested.connect(projects_requested)
@@ -103,6 +115,7 @@ def test_edit_validation_and_non_json_error_keep_dialog_open(qt_widget):
 def test_delete_confirmation_and_refresh(classes_page, monkeypatch):
     page, api = classes_page
     page.table.selectRow(0)
+    wait_for_roster(page)
 
     def inspect_confirmation(dialog):
         box = dialog.findChild(QDialogButtonBox)

@@ -248,19 +248,24 @@ class ApiClient:
             response.raise_for_status()
             return response.json()
 
-    def join_class(self, crn, semester):
+    def join_class(self, enrollment_code):
         with httpx.Client(timeout=5.0) as client:
             response = client.post(
                 f"{self.base_url}/classes/join",
                 headers=self._auth_headers(),
-                json={
-                    "crn": crn,
-                    "semester": semester
-                }
+                json={"enrollment_code": enrollment_code},
             )
 
             response.raise_for_status()
             return response.json()
+
+    def leave_class(self, class_id):
+        with httpx.Client(timeout=5.0) as client:
+            response = client.delete(
+                f"{self.base_url}/classes/{class_id}/enrollment",
+                headers=self._auth_headers(),
+            )
+            response.raise_for_status()
 
     def update_class(self, class_id, course_name, crn, semester):
         with httpx.Client(timeout=5.0) as client:

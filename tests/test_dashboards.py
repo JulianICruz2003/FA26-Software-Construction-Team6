@@ -164,15 +164,15 @@ def test_student_dashboard_refreshes_counts_after_join_and_create(qt_widget, mon
     api.get_tasks.return_value = []
     api.get_team_members.return_value = []
 
-    def join_class(crn, semester):
-        assert (crn, semester) == (course["crn"], course["semester"])
+    enrollment_code = "827eba44-349b-48e3-bb57-f31ad30a4540"
+
+    def join_class(code):
+        assert code == enrollment_code
         classes.append(course)
         return course
 
     def join_dialog(dialog):
-        dialog.crn.setText(course["crn"])
-        dialog.semester.setCurrentText("Fall")
-        dialog.year.setValue(2026)
+        dialog.enrollment_code.setText(enrollment_code)
         dialog.join_class()
         return dialog.result()
 

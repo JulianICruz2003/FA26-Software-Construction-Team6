@@ -47,7 +47,9 @@ def dialog_buttons(*, destructive: bool = False) -> QDialogButtonBox:
     return box
 
 
-def confirm_removal(parent: QWidget, message: str, *, title: str = "Confirm removal") -> bool:
+def confirm_removal(
+    parent: QWidget, message: str, *, title: str = "Confirm removal", action: str = "Remove"
+) -> bool:
     from desktop.ui.components import PageHeader
 
     dialog = QDialog(parent)
@@ -57,7 +59,7 @@ def confirm_removal(parent: QWidget, message: str, *, title: str = "Confirm remo
     layout.addWidget(PageHeader(title, message))
     actions = dialog_buttons(destructive=True)
     remove = actions.button(QDialogButtonBox.StandardButton.Yes)
-    remove.setText("Remove")
+    remove.setText(action)
     remove.setAutoDefault(False)
     cancel = actions.button(QDialogButtonBox.StandardButton.Cancel)
     actions.accepted.connect(dialog.accept)
