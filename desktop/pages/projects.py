@@ -17,10 +17,10 @@ def projects_for_classes(api_client, classes):
     class_ids = {course["id"] for course in classes}
     if not class_ids:
         return []
-    return [
-        project for project in api_client.get_projects()
-        if project.get("class_id") in class_ids
-    ]
+    projects = api_client.get_projects()
+    if not isinstance(projects, list) or any(not isinstance(project, dict) for project in projects):
+        raise ValueError("Invalid project list")
+    return [project for project in projects if project.get("class_id") in class_ids]
 
 
 class ProjectsPage(QWidget):

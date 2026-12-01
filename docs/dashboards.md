@@ -8,6 +8,9 @@ The API derives enrollment and project access from the bearer session.
 - **Dashboard** refreshes when opened and shows enrolled class and personal
   project totals with up to three previews each. Select a project preview to
   open its workspace, or use the quick actions to open the full lists.
+  Personal Task Progress counts assignments to your authenticated user ID
+  across accessible projects. It shows status totals and previews upcoming
+  and overdue tasks.
 - **My Classes** lists enrolled courses, CRNs, semesters, and personal projects
   associated with each course. Join Class uses the CRN and semester. Successful
   enrollment refreshes the class table.
@@ -16,16 +19,26 @@ The API derives enrollment and project access from the bearer session.
   standalone projects and classes represented in the visible project list.
   New Project uses the existing dialog and refreshes the list after creation.
   Double-click a project or select it and press Enter to open the workspace.
+- **My Tasks** lists your assignments, including completed tasks and tasks
+  without a due date. Search task titles or project names and combine project,
+  status, and deadline filters. The summary covers all your projects. Use a
+  task's **Open Project Tasks** action to open its workspace.
 - **Project Workspace** retains its Overview, Tasks, Files, and Team tabs.
-  Files are shared through the authenticated project API. My Tasks opens the Tasks tab for the selected
-  project or opens My Projects to choose one.
+  Files are shared through the authenticated project API. Make task edits in
+  the existing Tasks tab. Return to the dashboard or My Tasks to refresh
+  your progress.
 
 ## Professor workflow
 
 - **Dashboard** refreshes on entry and has a manual refresh button. It shows
   totals and up to three previews each for classes taught and associated
   projects. Class previews include project counts. Project previews open the
-  existing workspace.
+  existing workspace. The task section shows status totals, overall completion,
+  per-project progress previews, and upcoming and overdue task previews.
+- **Reviews / Progress** monitors assigned and unassigned tasks in taught-class
+  projects. Class and project filters scope the totals, per-project progress,
+  and deadline lists. Project-level deadlines appear separately on project
+  cards. Select a project or task action to open its workspace.
 - **My Classes** lists taught courses with CRN, semester, and project count.
   Select a row to load its student roster and enable **View Selected Class
   Projects**. Use **Create Class** to add a course.
@@ -38,6 +51,26 @@ The API derives enrollment and project access from the bearer session.
   access, including standalone projects and projects shared via membership.
   Those projects count toward the Professor Dashboard only when associated
   with one of the professor's taught courses.
+
+## Task progress and deadline rules
+
+Progress divides completed tasks by total tasks and rounds to a whole
+percentage using the same convention as the workspace. Across projects,
+it divides the combined completed count by the combined task count. A project
+with zero tasks displays an empty state. In Progress tasks count separately.
+
+Deadlines use the desktop's local calendar. An incomplete task is overdue
+before today, due today on today's date, upcoming through six days after
+today, and later after that. The upcoming count includes due-today tasks.
+Tasks without deadlines stay in My Tasks. Completed tasks and tasks without
+deadlines stay out of upcoming and overdue counts. Upcoming and overdue
+lists start with the earliest date and break ties by project and task ID.
+
+Dashboards and task pages refresh on entry and on demand. Refresh uses
+the authenticated class and project lists and requests tasks once per project
+in scope. The task endpoints enforce project access. Student assignment and
+professor teaching filters scope the dashboard within those authorized
+results. The summary shows an error if any task request fails.
 
 ## API and historical data
 
@@ -109,7 +142,6 @@ inferred or assigned. The schema and Alembic revision chain are unchanged.
    second attempt and verify that the class and its roster are cleared. Repeat
    at the minimum window size and with display scaling enabled.
 
-
 ### Project Files acceptance on macOS
 
 1. Activate the Python 3.12 environment and install the development requirements.
@@ -136,3 +168,32 @@ Downloads require a local destination filesystem that supports hard links so the
 complete temporary download can be published atomically without replacing an
 existing file. If your destination does not support hard links, use another
 local directory.
+
+### Task progress acceptance on macOS
+
+Set up the Python 3.12 virtual environment and `.env` using the README.
+With Docker Desktop running, use the following commands from the repository:
+
+```bash
+docker compose up -d db
+python -m alembic upgrade head
+python -m uvicorn server.main:app --reload
+```
+
+Open a second terminal with the same environment and run `python -m desktop.main`.
+
+1. Sign in as a student, join a class, and open an authorized project. Set up
+   tasks assigned to you and to another student, including completed, in-progress,
+   unassigned, overdue, due-today, and undated examples.
+2. Return to the Student Dashboard and check the assignment counts and deadline
+   previews. In My Tasks, combine project, status, and deadline filters with a
+   search. Open a task's workspace, change it in Tasks, and return to check the
+   refreshed summary.
+3. Sign in as a professor with at least two taught-class projects. Compare the
+   dashboard's overall completion with the count of all completed tasks divided
+   by all tasks. In Reviews / Progress, filter by class and project, inspect
+   upcoming and overdue tasks, and open a workspace.
+4. Check that standalone projects and another professor's projects shared with
+   you stay out of teaching progress. Check a project with zero tasks. Stop the
+   API, refresh, then restart it and retry. Switch accounts and verify the new
+   account's scope. Repeat at minimum window size and increased display scaling.

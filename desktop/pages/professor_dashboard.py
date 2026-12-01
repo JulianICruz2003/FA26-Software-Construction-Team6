@@ -4,9 +4,11 @@ import httpx
 from PySide6.QtCore import Qt
 
 from desktop.pages.create_class import CreateClassPage
-from desktop.pages.dashboard import DashboardPage, FeaturePage
+from desktop.pages.dashboard import DashboardPage
 from desktop.pages.professor_classes import MyClassesPage
 from desktop.pages.projects import ProjectsPage, projects_for_classes
+from desktop.pages.task_progress import TaskProgressPage, refresh_dashboard_tasks
+from desktop.task_progress import class_records, project_records
 from desktop.ui.components import Card, button, text_label
 
 
@@ -35,6 +37,8 @@ class ProfessorDashboard(DashboardPage):
         self.projects_overview = Card("Class Projects")
         layout.insertWidget(3, self.classes_overview)
         layout.insertWidget(4, self.projects_overview)
+        self.task_overview = Card("Class Project Task Progress")
+        layout.insertWidget(5, self.task_overview)
 
     def refresh(self):
         def add_course_preview(card, course):
@@ -47,7 +51,7 @@ class ProfessorDashboard(DashboardPage):
         classes = []
         counts = None
         try:
-            classes = self.api_client.get_classes()
+            classes = class_records(self.api_client.get_classes())
         except (httpx.HTTPError, ValueError) as error:
             classes_error = error
         else:
@@ -61,17 +65,22 @@ class ProfessorDashboard(DashboardPage):
         def loaded_projects():
             nonlocal counts
             loaded_classes()
-            projects = projects_for_classes(self.api_client, classes)
+            projects = project_records(projects_for_classes(self.api_client, classes))
             counts = Counter(project["class_id"] for project in projects)
             return projects
 
-        self.load_overview(
+        projects = self.load_overview(
             self.projects_overview, loaded_projects, "class projects",
             "Your classes have no associated projects yet.", self.add_project_preview,
         )
         self.load_overview(
             self.classes_overview, loaded_classes, "classes taught",
             "You are not teaching any classes yet.", add_course_preview,
+        )
+
+        refresh_dashboard_tasks(
+            self.task_overview, self.api_client, projects, self.tasks_opened.emit,
+            open_project=self.project_opened.emit,
         )
 
     def add_project_preview(self, card, project):
@@ -86,8 +95,5 @@ class ProfessorDashboard(DashboardPage):
             "My Classes": MyClassesPage(self.api_client),
             "Create Class": CreateClassPage(self.api_client),
             "Class Projects": ProjectsPage(self.api_client, class_projects=True, load_on_init=False),
-            "Reviews / Progress": FeaturePage(
-                "Reviews / Progress", "Student assignments, assignment and completion times, "
-                "task statuses, due dates, and overall project progress are under development."
-            ),
+            "Reviews / Progress": TaskProgressPage(self.api_client),
         }

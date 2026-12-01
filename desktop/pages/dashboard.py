@@ -13,6 +13,7 @@ from desktop.ui.layouts import scroll_content, vertical_layout
 class DashboardPage(QScrollArea):
     action_requested = Signal(str)
     project_opened = Signal(dict)
+    tasks_opened = Signal(dict)
 
     def __init__(self, title, name, introduction, summaries, actions, sections):
         super().__init__()
@@ -67,6 +68,7 @@ class DashboardPage(QScrollArea):
             card.body.addWidget(text_label(empty_message, "muted"))
         for record in records[:3]:
             add_preview(card, record)
+        return records
 
     def add_project_preview(self, card, project):
         name = project["name"]

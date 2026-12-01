@@ -65,12 +65,17 @@ class MainWindow(QMainWindow):
             self.add_page("Dashboard", dashboard)
             navigation = ("Dashboard",)
         else:
-            dashboard = dashboard_type( user.get("name", ""), self.api_client)
+            dashboard_options = {"student_id": user.get("id")} if role == "Student" else {}
+            dashboard = dashboard_type(user.get("name", ""), self.api_client, **dashboard_options)
             dashboard.action_requested.connect(self.navigate)
             self.add_page("Dashboard", dashboard)
             for name, page in dashboard.feature_pages().items():
                 self.add_page(name, page)
             self.add_project_pages(student=role == "Student")
+            task_page = self.page_by_name["My Tasks" if role == "Student" else "Reviews / Progress"]
+            task_page.project_opened.connect(self.show_project_workspace)
+            task_page.tasks_opened.connect(self.show_project_tasks)
+            dashboard.tasks_opened.connect(self.show_project_tasks)
             self.add_page("Settings", self.build_settings())
             self.page_by_name["My Classes"].add_action(
                 "Join Class" if role == "Student" else "Create Class",
@@ -83,9 +88,7 @@ class MainWindow(QMainWindow):
                     "Dashboard", "My Classes", "My Projects", "My Tasks",
                     "Project Workspace", "Settings",
                 )
-                self.page_by_name["My Tasks"].add_action(
-                    "Open Project Tasks", self.show_project_tasks
-                )
+                task_page.add_action("Open Current Project Tasks", self.show_project_tasks)
             else:
                 navigation = (
                     "Dashboard", "My Classes", "Class Projects",
@@ -139,6 +142,9 @@ class MainWindow(QMainWindow):
         if name == "My Classes" and isinstance(page, (MyClassesPage, StudentClassesPage)):
             page.load_classes()
 
+        if name in ("My Tasks", "Reviews / Progress"):
+            page.refresh()
+
         if name == "Dashboard" and isinstance(page, (StudentDashboard, ProfessorDashboard)):
             page.refresh()
 
@@ -167,7 +173,12 @@ class MainWindow(QMainWindow):
             self.current_project = project
         self.navigate("Project Workspace")
 
-    def show_project_tasks(self):
+    def show_project_tasks(self, project=None):
+        if isinstance(project, dict):
+            if project != self.current_project:
+                self.show_project_workspace(project)
+            else:
+                self.project_workspace.tasks_tab.load_tasks()
         if self.current_project is None:
             self.navigate(self.project_browser)
             return
