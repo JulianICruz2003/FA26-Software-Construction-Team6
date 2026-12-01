@@ -151,7 +151,7 @@ class ApiClient:
             return response.json()
 
     def update_task(self, project_id, task_id, is_complete=None, **changes):
-         = dict(changes)
+        payload = dict(changes)
         if is_complete is not None:
             ["is_complete"] = is_complete
         with httpx.Client(timeout=5.0) as client:
