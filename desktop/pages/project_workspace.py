@@ -79,3 +79,15 @@ class ProjectWorkspacePage(QWidget):
         self.team_tab.set_project(project)
 
         self.tabs.setCurrentIndex(0)
+
+
+    def clear_project(self):
+        self.title.setText("Project Workspace")
+        self.project_id.setText("No project selected")
+        self.overview.set_project({})
+        self.overview.task_status.setText("Open a project to view its tasks.")
+        self.overview.progress.hide()
+        self.tasks_tab.clear_project()
+        self.files_tab.clear_project()
+        self.team_tab.clear_project()
+        self.tabs.setCurrentIndex(0)

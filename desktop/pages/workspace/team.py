@@ -184,8 +184,10 @@ class TeamTab(QWidget):
         ]
 
         if not available_users:
-            # Automatically allow creation instead
-            self.create_and_add_member()
+            if self.create_button.isHidden():
+                QMessageBox.information(self, "No Available Users", "Ask the student to register first.")
+            else:
+                self.create_and_add_member()
             return
 
         dialog = QDialog(self)
@@ -391,3 +393,11 @@ class TeamTab(QWidget):
         self.member_count.setText("Loading team members…")
 
         self.load_members()
+
+
+    def clear_project(self):
+        self.project_id = None
+        self.project_label.setText("No project selected")
+        self.members = []
+        self.member_table.setRowCount(0)
+        self.member_count.setText("0 team members")

@@ -5,8 +5,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from server.database import get_session
-from server.models import Project, User, ProjectMembership, Task
-from server.project_access import OWNER_ROLE, require_project
+from server.models import User, ProjectMembership, Task
+from server.project_access import OWNER_ROLE, require_project, require_project_manager
 
 from server.schemas import TeamMemberCreate, TeamMemberRead
 
@@ -52,7 +52,8 @@ def list_members(
 @router.post(
     "",
     response_model=TeamMemberRead,
-    status_code=status.HTTP_201_CREATED
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_project_manager)],
 )
 def add_member(
     project_id: int,
@@ -95,7 +96,8 @@ def add_member(
 
 @router.delete(
     "/{membership_id}",
-    status_code=status.HTTP_204_NO_CONTENT
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_project_manager)],
 )
 def remove_member(
     project_id: int,
@@ -107,6 +109,9 @@ def remove_member(
     if membership is None or membership.project_id != project_id:
         raise HTTPException(404, "Membership not found")
 
+    if membership.project_role == OWNER_ROLE:
+        raise HTTPException(409, "The project creator cannot be removed.")
+
     db.execute(
         update(Task)
         .where(
@@ -115,8 +120,6 @@ def remove_member(
         )
         .values(assignee_id=None, assigned_at=None)
     )
-    if membership.project_role == OWNER_ROLE:
-        raise HTTPException(409, "The project creator cannot be removed.")
 
     db.delete(membership)
     db.commit()

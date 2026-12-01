@@ -402,3 +402,19 @@ class TasksTab(QWidget):
 
         # Retrieve tasks belonging to the selected project
         self.load_tasks()
+
+
+    def clear_project(self):
+        self.project_id = None
+        self.project_label.setText("No project selected")
+        self.task_input.clear()
+        self.tasks = []
+        self.members = []
+        self.task_table.setRowCount(0)
+        self.populate_student_selectors()
+        self.status_filter.setCurrentIndex(0)
+        self.set_task_actions_enabled(False)
+        self.student_filter.setEnabled(False)
+        self.status_filter.setEnabled(False)
+        self.retry_button.hide()
+        self.load_status.hide()

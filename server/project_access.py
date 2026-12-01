@@ -44,6 +44,47 @@ def require_project(
     return project
 
 
+def require_project_write(
+    project_id: int,
+    db: Annotated[Session, Depends(get_session)],
+    auth_session: Annotated[AuthSession, Depends(require_session)],
+) -> Project:
+    # Serialize project deletion, membership changes, and task mutations.
+    project = db.scalar(
+        visible_projects(auth_session.user_id).where(Project.id == project_id).with_for_update()
+    )
+    if project is None:
+        raise HTTPException(404, "Project not found")
+    # Recheck visibility after waiting for any concurrent membership change.
+    if db.scalar(visible_projects(auth_session.user_id).where(Project.id == project_id)) is None:
+        raise HTTPException(404, "Project not found")
+    return project
+
+
+def manages_project(db, project, user):
+    if user.account_role == "Professor" and project.class_id is not None:
+        course = db.get(CourseClass, project.class_id)
+        if course is not None and course.professor_id == user.id:
+            return True
+    return db.scalar(
+        select(ProjectMembership.id).where(
+            ProjectMembership.project_id == project.id,
+            ProjectMembership.user_id == user.id,
+            ProjectMembership.project_role == OWNER_ROLE,
+        )
+    ) is not None
+
+
+def require_project_manager(
+    project: Annotated[Project, Depends(require_project_write)],
+    db: Annotated[Session, Depends(get_session)],
+    auth_session: Annotated[AuthSession, Depends(require_session)],
+) -> Project:
+    if not manages_project(db, project, db.get(User, auth_session.user_id)):
+        raise HTTPException(403, "Only the project owner or teaching professor can manage this project.")
+    return project
+
+
 def save_project(db, project, creator_id):
     db.add(project)
     db.flush()

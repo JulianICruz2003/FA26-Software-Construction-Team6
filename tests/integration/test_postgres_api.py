@@ -6,8 +6,8 @@ import pytest
 from sqlalchemy import inspect, text
 
 
-def created(api, path, **payload):
-    response = api.post(path, json=payload)
+def created(api, path, *, headers=None, **payload):
+    response = api.post(path, headers=headers, json=payload)
     assert response.status_code == 201, response.text
     return response.json()
 
@@ -110,11 +110,11 @@ def test_tasks_are_project_scoped_and_completion_is_reversible(signed_in_api):
         assert api.get(tasks).json() == [expected]
 
 
-def test_task_due_dates_and_student_assignments_can_be_created_and_updated(signed_in_api):
+def test_task_due_dates_and_student_assignments_can_be_created_and_updated(signed_in_api, professor_headers):
     api = signed_in_api
     project = created(api, "/projects", name="Field survey")
     student = created(
-        api, "/users", name="Alex Student", email="alex@utep.edu"
+        api, "/users", headers=professor_headers, name="Alex Student", email="alex@utep.edu"
     )
     members = f"/projects/{project['id']}/members"
     created(api, members, user_id=student["id"])
@@ -174,11 +174,11 @@ def test_task_due_dates_and_student_assignments_can_be_created_and_updated(signe
     assert unassigned["assigned_at"] is None
 
 
-def test_task_status_workflow_records_assignment_and_completion_times(signed_in_api):
+def test_task_status_workflow_records_assignment_and_completion_times(signed_in_api, professor_headers):
     api = signed_in_api
     project = created(api, "/projects", name="Field survey")
-    alex = created(api, "/users", name="Alex Student", email="alex@utep.edu")
-    sam = created(api, "/users", name="Sam Student", email="sam@utep.edu")
+    alex = created(api, "/users", headers=professor_headers, name="Alex Student", email="alex@utep.edu")
+    sam = created(api, "/users", headers=professor_headers, name="Sam Student", email="sam@utep.edu")
     members = f"/projects/{project['id']}/members"
     created(api, members, user_id=alex["id"])
     created(api, members, user_id=sam["id"])
@@ -250,11 +250,11 @@ def test_task_status_rejects_unknown_or_conflicting_values(signed_in_api):
     ).status_code == 422
 
 
-def test_task_assignee_must_be_a_project_student(signed_in_api):
+def test_task_assignee_must_be_a_project_student(signed_in_api, professor_headers):
     api = signed_in_api
     project = created(api, "/projects", name="Field survey")
     student = created(
-        api, "/users", name="Alex Student", email="alex@utep.edu"
+        api, "/users", headers=professor_headers, name="Alex Student", email="alex@utep.edu"
     )
     tasks = f"/projects/{project['id']}/tasks"
     assert api.post(
@@ -263,24 +263,26 @@ def test_task_assignee_must_be_a_project_student(signed_in_api):
     ).status_code == 422
 
 
-def test_users_normalize_email_and_reject_duplicates(api):
-    user = created(api, "/users", name="  Example User  ", email=" Student@Miners.UTEP.edu ")
+def test_users_normalize_email_and_reject_duplicates(api, professor_headers):
+    user = created(api, "/users", headers=professor_headers, name="  Example User  ", email=" Student@Miners.UTEP.edu ")
     assert user == {
         "id": user["id"], "name": "Example User",
         "email": "student@miners.utep.edu", "account_role": "Student",
     }
     response = api.post(
-        "/users", json={"name": "Duplicate", "email": "STUDENT@miners.utep.edu"}
+        "/users", headers=professor_headers, json={"name": "Duplicate", "email": "STUDENT@miners.utep.edu"}
     )
     assert response.status_code == 409
-    assert api.get("/users").json() == [user]
+    directory = api.get("/users", headers=professor_headers)
+    assert directory.status_code == 200
+    assert [row for row in directory.json() if row["account_role"] == "Student"] == [user]
 
 
-def test_membership_add_list_duplicate_and_remove(signed_in_api):
+def test_membership_add_list_duplicate_and_remove(signed_in_api, professor_headers):
     api = signed_in_api
     project = created(api, "/projects", name="First")
     other = created(api, "/projects", name="Second")
-    user = created(api, "/users", name="Student", email="student@miners.utep.edu")
+    user = created(api, "/users", headers=professor_headers, name="Student", email="student@miners.utep.edu")
     members = f"/projects/{project['id']}/members"
     other_members = f"/projects/{other['id']}/members"
     owner = api.get(members).json()[0]
@@ -323,12 +325,12 @@ def test_membership_add_list_duplicate_and_remove(signed_in_api):
         ("DELETE", "/projects/-1/members/-1", None, 404),
     ],
 )
-def test_invalid_requests_and_missing_resources(signed_in_api, method, path, body, expected):
+def test_invalid_requests_and_missing_resources(signed_in_api, professor_headers, method, path, body, expected):
     api = signed_in_api
     if expected == 422 and path.startswith("/projects/-1/"):
         project = created(api, "/projects", name="Validation fixture")
         path = path.replace("/projects/-1/", f"/projects/{project['id']}/", 1)
-    response = api.request(method, path, json=body)
+    response = api.request(method, path, json=body, headers=professor_headers if path == "/users" else None)
     assert response.status_code == expected, response.text
 
 

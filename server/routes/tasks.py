@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from server.database import get_session
 from server.models import Project, ProjectMembership, Task, User
-from server.project_access import require_project
+from server.project_access import require_project, require_project_write
 
 from server.schemas import TaskCreate, TaskRead, TaskUpdate
 
@@ -89,7 +89,8 @@ def get_tasks(
 @router.post(
     "",
     response_model=TaskRead,
-    status_code=status.HTTP_201_CREATED
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_project_write)],
 )
 def create_task(
     project_id: int,
@@ -121,7 +122,7 @@ def create_task(
     return task_response(task, db)
 
 
-@router.patch("/{task_id}", response_model=TaskRead)
+@router.patch("/{task_id}", response_model=TaskRead, dependencies=[Depends(require_project_write)])
 def update_task(
     project_id: int,
     task_id: int,

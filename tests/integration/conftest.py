@@ -140,3 +140,9 @@ def signed_in_api(api, account_session):
     _, headers = account_session("Project Creator")
     api.headers.update(headers)
     return api
+
+
+@pytest.fixture
+def professor_headers(account_session):
+    _, headers = account_session("Directory Professor", "Professor")
+    return headers

@@ -4,7 +4,7 @@
 
 Miner Project Hub is designed as **installable desktop software**, not a website. The PySide6 desktop application talks to a FastAPI backend backed by PostgreSQL. Projects, tasks, user records, and project memberships can already be saved in the development database. Shared deployment across computers is a future goal.
 
-> **Current status (November 2026): Local development prototype.** The desktop app has Projects, Tasks, Team, Overview, and Files interfaces. Project listing/creation, task listing/creation/completion, user record creation/listing, and project membership listing/creation/removal are connected to FastAPI and PostgreSQL. **Project Files supports authenticated uploads, downloads, and removal of shared files.** The desktop app supports Student registration and sign-in to Student and Professor dashboards. Project authorization and course and review workflows are planned. Keep this prototype local and use development data.
+> **Current status (November 2026).** Miner Project Hub supports Student and Professor dashboards, enrollment codes and class withdrawal, project management, task progress and deadlines, and authenticated project file sharing. Use the local setup below for development.
 
 
 
@@ -192,8 +192,9 @@ session details.
 
 To test locally, register with an unused university address in your development
 database, sign in, and use **Sign Out**. Try creating the same account again
-to confirm that the duplicate is rejected. Email ownership verification and
-project authorization are still pending.
+to confirm that the duplicate is rejected. Email ownership verification is
+still pending. Project access requires authenticated membership or teaching
+authority.
 
 ### Try class enrollment
 
@@ -217,13 +218,14 @@ enrollment codes for existing classes and preserves existing enrollments.
 
 | Feature | Current behavior |
 | --- | --- |
-| Projects | List and create projects saved in PostgreSQL; double-click to open a workspace |
-| Tasks | List, create, and mark tasks complete for the selected project; saved in PostgreSQL |
-| Team | List, add, and remove project memberships; create passwordless development Student records; saved in PostgreSQL |
+| Projects | Browse authorized projects, create projects, and edit or delete them as the owner or teaching professor |
+| Tasks | Create, assign, and update tasks, deadlines, and status in authorized projects |
+| Team | View project members. Owners and teaching professors manage membership. Professors can create passwordless development Student records. |
 | Files | Upload, list, download, and remove shared files in authorized projects |
-| Overview | Shows the project description, deadline, and team name. Status and summary counts remain placeholders |
+| Overview | Shows the project description, deadline, team name, and task completion |
 | Class enrollment | Professors share enrollment codes and view their class rosters. Students join by code and can leave their classes |
-| Diagrams, Activity, Reviews | Planned or placeholder features |
+| Diagrams, Activity | Placeholder tabs |
+| Reviews / Progress | Teaching progress, upcoming deadlines, and overdue tasks |
 | Accounts | Desktop Student registration, sign-in and sign-out, and [Student and Professor dashboards](docs/dashboards.md) |
 
 ### Current development API routes
@@ -234,10 +236,11 @@ enrollment codes for existing classes and preserves existing enrollments.
 | POST | `/classes/join` | Join a class as a student with its enrollment code |
 | GET | `/classes/{class_id}/roster` | View the roster as the professor teaching the class |
 | DELETE | `/classes/{class_id}/enrollment` | Leave a class as the signed-in student |
-| GET / POST | `/projects` | List or create projects |
+| GET / POST | `/projects` | List or create authorized projects |
+| PATCH / DELETE | `/projects/{project_id}` | Owner or teaching professor edits metadata or deletes the project after shared files are removed |
 | GET / POST | `/projects/{project_id}/tasks` | List or create tasks for a project |
 | PATCH | `/projects/{project_id}/tasks/{task_id}` | Update task completion |
-| GET / POST | `/users` | List users or create a passwordless development Student record with a university email |
+| GET / POST | `/users` | Authenticated directory. Only professors can create passwordless development Student records. |
 | GET / POST | `/projects/{project_id}/members` | List or add project members |
 | DELETE | `/projects/{project_id}/members/{membership_id}` | Remove project membership |
 | GET | `/health`, `/health/db` | Check API and database connectivity |
@@ -246,7 +249,7 @@ enrollment codes for existing classes and preserves existing enrollments.
 | GET | `/auth/me` | Return the bearer token's user |
 | POST | `/auth/logout` | Revoke the bearer session |
 
-The class routes, `/auth/me`, and `/auth/logout` require a bearer token.
+Class, project, task, membership, file, and user-directory routes require a bearer token, as do `/auth/me` and `/auth/logout`.
 Only the professor teaching a class receives its enrollment code from the API.
 Keep the API on loopback. See the [authentication guide](docs/authentication.md)
 for migration and account provisioning.
@@ -397,7 +400,7 @@ miner-project-hub/
 - **Port 5432 already used:** Set `POSTGRES_PORT=5433` in your local `.env`, then rerun `docker compose up -d db` (the provided Compose config reads that variable).
 - **Cannot connect from another computer:** `127.0.0.1` always means *that computer*. A deployed API needs its own reachable address and HTTPS configuration.
 - **Qt cannot find `cocoa`:** Check which Python is active (`which python` or `python -c "import sys; print(sys.executable)"`). On macOS, follow the external-virtual-environment workaround above. If it persists, diagnose using `QT_DEBUG_PLUGINS=1 python -m desktop.main`.
-- **Projects do not load (`[Errno 61] Connection refused`):** Start FastAPI; confirm that `API_BASE_URL` in `.env` matches the running port, typically `http://127.0.0.1:8000`. Check `/health` and `/projects` in a browser.
+- **Projects do not load (`[Errno 61] Connection refused`):** Start FastAPI; confirm that `API_BASE_URL` in `.env` matches the running port, typically `http://127.0.0.1:8000`. Check `/health` in a browser and sign in to verify project access.
 - **Port 8000 already in use:** Another process may already be serving an old copy of the API. Check `lsof -nP -iTCP:8000 -sTCP:LISTEN` on macOS and stop the appropriate old server before starting a new one.
 - **Users/Teams endpoints missing in Swagger:** Verify `server/main.py` imports and includes the routers, then restart the Uvicorn process serving the configured API port.
 - **Add Existing Member finds no users:** Create a development user with **Create New Member** first; existing members are excluded from the dropdown.

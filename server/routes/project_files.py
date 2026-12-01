@@ -22,8 +22,8 @@ from server.database import get_session
 from server.file_storage import (
     CHUNK_SIZE, FileStorage, UploadTooLarge, checked_filename, project_file_storage,
 )
-from server.models import AuthSession, CourseClass, Project, ProjectFile, ProjectMembership, User
-from server.project_access import OWNER_ROLE, require_project
+from server.models import AuthSession, Project, ProjectFile, User
+from server.project_access import manages_project, require_project
 from server.schemas import ProjectFileRead
 
 
@@ -34,20 +34,6 @@ Database = Annotated[Session, Depends(get_session)]
 SessionUser = Annotated[AuthSession, Depends(require_session)]
 AccessibleProject = Annotated[Project, Depends(require_project)]
 Storage = Annotated[FileStorage, Depends(project_file_storage)]
-
-
-def can_manage_files(db, project, user):
-    if user.account_role == "Professor" and project.class_id is not None:
-        course = db.get(CourseClass, project.class_id)
-        if course is not None and course.professor_id == user.id:
-            return True
-    return db.scalar(
-        select(ProjectMembership.id).where(
-            ProjectMembership.project_id == project.id,
-            ProjectMembership.user_id == user.id,
-            ProjectMembership.project_role == OWNER_ROLE,
-        )
-    ) is not None
 
 
 def metadata(file, uploader_name, user_id, manages_files):
@@ -84,7 +70,7 @@ def commit_outcome_unknown(error):
 @router.get("", response_model=list[ProjectFileRead])
 def list_files(project: AccessibleProject, auth_session: SessionUser, db: Database):
     user = db.get(User, auth_session.user_id)
-    manages = can_manage_files(db, project, user)
+    manages = manages_project(db, project, user)
     records = db.execute(
         select(ProjectFile, User.name)
         .join(User, User.id == ProjectFile.uploaded_by_id)
@@ -192,7 +178,7 @@ def delete_file(
 ):
     file = project_file(db, project, file_id)
     user = db.get(User, auth_session.user_id)
-    if file.uploaded_by_id != user.id and not can_manage_files(db, project, user):
+    if file.uploaded_by_id != user.id and not manages_project(db, project, user):
         raise HTTPException(403, "You do not have permission to remove this file.")
     original = storage.path(file.storage_key)
     pending = original.with_suffix(".deleting")

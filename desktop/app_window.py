@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QButtonGroup, QHBoxLayout, QMainWindow, QStackedWidget, QWidget,QDialog
 )
+from desktop.dialogs.create_project import CreateProjectDialog, project_operation_error
 from desktop.dialogs.join_class_dialog import JoinClassDialog
 from desktop.pages.dashboard import FeaturePage
 from desktop.pages.professor_dashboard import ProfessorDashboard
@@ -17,9 +18,9 @@ from desktop.pages.professor_classes import MyClassesPage
 from desktop.pages.student_classes import StudentClassesPage
 from desktop.services.api_client import ApiClient
 from desktop.ui import tokens
-from desktop.ui.components import Sidebar, button, text_label
+from desktop.ui.components import FeedbackLabel, Sidebar, button, text_label
 from desktop.ui.icons import set_navigation_icon
-from desktop.ui.layouts import vertical_layout
+from desktop.ui.layouts import confirm_removal, vertical_layout
 
 
 class MainWindow(QMainWindow):
@@ -159,7 +160,22 @@ class MainWindow(QMainWindow):
         self.project_browser = "My Projects" if student else "Shared Projects"
         browse = button("Browse Projects", "text")
         browse.clicked.connect(lambda: self.navigate(self.project_browser))
-        layout.addWidget(browse, alignment=Qt.AlignmentFlag.AlignLeft)
+        actions = QHBoxLayout()
+        actions.setSpacing(tokens.SM)
+        actions.addWidget(browse)
+        self.edit_project_button = button("Edit Project")
+        self.delete_project_button = button("Delete Project", "danger")
+        self.edit_project_button.clicked.connect(self.edit_project)
+        self.delete_project_button.clicked.connect(self.delete_project)
+        for control in (self.edit_project_button, self.delete_project_button):
+            control.setEnabled(False)
+            actions.addWidget(control)
+        actions.addStretch()
+        layout.addLayout(actions)
+        self.project_feedback = FeedbackLabel()
+        self.project_feedback.hide()
+        layout.addWidget(self.project_feedback)
+        self.project_workspace.team_tab.create_button.setVisible(not student)
         layout.addWidget(self.project_workspace)
         self.add_page("Project Workspace", workspace)
 
@@ -169,9 +185,46 @@ class MainWindow(QMainWindow):
 
     def show_project_workspace(self, project):
         if project != self.current_project:
+            self.project_feedback.hide()
             self.project_workspace.display_project(project)
             self.current_project = project
+            self.edit_project_button.setEnabled(True)
+            self.delete_project_button.setEnabled(True)
         self.navigate("Project Workspace")
+
+    def edit_project(self):
+        if self.current_project is None:
+            return
+        dialog = CreateProjectDialog(
+            self, project=self.current_project, save_changes=self.api_client.update_project,
+        )
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            current_tab = self.project_workspace.tabs.currentWidget()
+            self.show_project_workspace(dialog.updated_project)
+            self.project_workspace.tabs.setCurrentWidget(current_tab)
+
+    def delete_project(self):
+        if self.current_project is None:
+            return
+        project = self.current_project
+        if not confirm_removal(
+            self, f"Delete {project['name']} and its tasks and memberships? "
+                  "Remove any shared files before deleting this project.",
+            title="Delete Project",
+        ):
+            return
+        try:
+            self.api_client.delete_project(project["id"])
+        except (httpx.HTTPError, ValueError) as error:
+            self.project_feedback.set_feedback(project_operation_error(error), "error")
+            self.project_feedback.show()
+            return
+        self.current_project = None
+        self.project_workspace.clear_project()
+        self.edit_project_button.setEnabled(False)
+        self.delete_project_button.setEnabled(False)
+        self.project_feedback.hide()
+        self.navigate(self.project_browser)
 
     def show_project_tasks(self, project=None):
         if isinstance(project, dict):

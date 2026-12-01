@@ -168,7 +168,8 @@ class ApiClient:
     def get_users(self):
         with httpx.Client(timeout=5.0) as client:
             response = client.get(
-                f"{self.base_url}/users"
+                f"{self.base_url}/users",
+                headers=self._auth_headers(),
             )
             response.raise_for_status()
             return response.json()
@@ -207,6 +208,7 @@ class ApiClient:
         with httpx.Client(timeout=5.0) as client:
             response = client.post(
                 f"{self.base_url}/users",
+                headers=self._auth_headers(),
                 json={
                     "name": name,
                     "email": email,
@@ -340,6 +342,25 @@ class ApiClient:
         with httpx.Client(timeout=5.0) as client:
             response = client.delete(
                 f"{self.base_url}/projects/{project_id}/files/{file_id}",
+                headers=self._auth_headers(),
+            )
+            response.raise_for_status()
+
+
+    def update_project(self, project_id, **changes):
+        with httpx.Client(timeout=5.0) as client:
+            response = client.patch(
+                f"{self.base_url}/projects/{project_id}",
+                headers=self._auth_headers(),
+                json=changes,
+            )
+            response.raise_for_status()
+            return response.json()
+
+    def delete_project(self, project_id):
+        with httpx.Client(timeout=5.0) as client:
+            response = client.delete(
+                f"{self.base_url}/projects/{project_id}",
                 headers=self._auth_headers(),
             )
             response.raise_for_status()
