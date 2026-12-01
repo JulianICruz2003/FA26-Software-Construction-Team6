@@ -20,9 +20,24 @@ The API derives enrollment and project access from the bearer session.
   Files are local selections. My Tasks opens the Tasks tab for the selected
   project or opens My Projects to choose one.
 
-The professor dashboard keeps its existing navigation. Professors can list
-their classes, view their rosters, create class projects, and open projects from
-classes they teach via Browse Projects in Project Workspace.
+## Professor workflow
+
+- **Dashboard** refreshes on entry and has a manual refresh button. It shows
+  totals and up to three previews each for classes taught and associated
+  projects. Class previews include project counts. Project previews open the
+  existing workspace.
+- **My Classes** lists taught courses with CRN, semester, and project count.
+  Select a row to load its student roster and enable **View Selected Class
+  Projects**. Use **Create Class** to add a course.
+- **Class Projects** starts with **All classes** and includes a filter for every
+  taught course, including courses with zero projects. Search matches project
+  names, descriptions, teams, and course metadata. Double-click a card or press
+  Enter on a selected card to open its workspace. Use **Refresh** after a load
+  error or after another user creates a project.
+- **Project Workspace → Browse Projects** shows all projects the professor can
+  access, including standalone projects and projects shared via membership.
+  Those projects count toward the Professor Dashboard only when associated
+  with one of the professor's taught courses.
 
 ## API and historical data
 
@@ -62,3 +77,20 @@ inferred or assigned. The schema and Alembic revision chain are unchanged.
 6. Stop the API, revisit the lists and dashboard, and check the error states.
    Restart the API and use the refresh controls. Repeat navigation at the
    minimum window size and with display scaling enabled.
+
+### Professor Dashboard acceptance
+
+1. Sign in as a professor and create two classes. Return to the dashboard and
+   verify their names, CRNs, semesters, zero project counts, and the class total.
+2. Create a project associated with one of the classes and a standalone project.
+   Confirm that only the associated project appears in the class project total,
+   preview, and Class Projects page. Open the preview and check the workspace tabs.
+3. In My Classes, select each course. Verify its roster and project count, then
+   use **View Selected Class Projects**. Verify the empty state for the course
+   without projects. Switch to **All classes** and search by project or team name.
+4. With a second professor, create a project in a separate course. Verify that
+   the first professor sees it in **Browse Projects** only after being added as
+   an explicit member, and that it stays outside the first professor's class views.
+5. Stop the API, refresh the dashboard and Class Projects, then restart the API
+   and retry. Check the three professor pages at the smallest window size and
+   with display scaling enabled.

@@ -1,17 +1,12 @@
-import httpx
-
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QSizePolicy
+from PySide6.QtCore import Qt
 
 from desktop.pages.dashboard import DashboardPage, FeaturePage
 from desktop.pages.projects import ProjectsPage
 from desktop.pages.student_classes import StudentClassesPage
-from desktop.ui.components import Card, FeedbackLabel, button, text_label
+from desktop.ui.components import Card, button, text_label
 
 
 class StudentDashboard(DashboardPage):
-    project_opened = Signal(dict)
-
     def __init__(self, name, api_client):
         super().__init__(
             "Student Dashboard",
@@ -53,40 +48,10 @@ class StudentDashboard(DashboardPage):
             "You have no personal projects yet.", self.add_project_preview,
         )
 
-    def load_overview(self, card, fetch, label, empty_message, add_preview):
-        while card.body.count() > 1:
-            widget = card.body.takeAt(1).widget()
-            widget.hide()
-            widget.deleteLater()
-
-        status = FeedbackLabel(f"Loading {label}…")
-        card.body.addWidget(status)
-        card.repaint()
-        try:
-            records = fetch()
-        except (httpx.HTTPError, ValueError):
-            status.set_feedback(f"Could not load {label}. Select Refresh Dashboard to retry.", "error")
-            return
-
-        status.set_feedback(f"Total {label}: {len(records)}", "info")
-        if not records:
-            card.body.addWidget(text_label(empty_message, "muted"))
-        for record in records[:3]:
-            add_preview(card, record)
-
     def add_course_preview(self, card, course):
         card.body.addWidget(text_label(
             f"{course['course_name']} · CRN {course['crn']} · {course['semester']}", "muted"
         ))
-
-    def add_project_preview(self, card, project):
-        name = project["name"]
-        preview = name if len(name) <= 45 else f"{name[:42].rstrip()}…"
-        control = button(f"Open {preview.replace('&', '&&')}", "text")
-        control.setAccessibleName(f"Open {name}")
-        control.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
-        control.clicked.connect(lambda: self.project_opened.emit(project))
-        card.body.addWidget(control, alignment=Qt.AlignmentFlag.AlignLeft)
 
     def feature_pages(self):
         return {

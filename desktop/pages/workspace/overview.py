@@ -1,7 +1,7 @@
 from PySide6.QtWidgets import QHBoxLayout, QProgressBar, QScrollArea
 
 from desktop.ui import tokens
-from desktop.ui.components import Card, text_label
+from desktop.ui.components import Card, set_style_property, text_label
 from desktop.ui.layouts import scroll_content, vertical_layout
 
 
@@ -46,11 +46,21 @@ class OverviewTab(QScrollArea):
 
     def set_task_progress(self, complete: int, total: int) -> None:
         if total > 0:
-            self.task_status.setText(f"{complete} of {total} tasks complete")
+            percentage = round(complete * 100 / total)
+            self.task_status.setText(
+                f"{complete} of {total} tasks complete ({percentage}%)"
+            )
             self.progress.setRange(0, total)
             self.progress.setValue(complete)
+            set_style_property(
+                self.progress,
+                "uiProgress",
+                "complete" if complete == total else "incomplete",
+            )
         elif total == 0:
             self.task_status.setText("No tasks yet.")
+            set_style_property(self.progress, "uiProgress", "incomplete")
         else:
             self.task_status.setText("Task progress unavailable. See Tasks for details.")
+            set_style_property(self.progress, "uiProgress", "incomplete")
         self.progress.setVisible(total > 0)
