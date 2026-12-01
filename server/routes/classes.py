@@ -237,3 +237,102 @@ def create_class_project(
 
     project = Project(**data.model_dump(), class_id=class_id)
     return save_project(db, project, current_user.id)
+
+@router.put("/{class_id}", response_model=ClassRead)
+def update_class(
+    class_id: int,
+    data: ClassCreate,
+    db: Session = Depends(get_session),
+    auth_session: AuthSession = Depends(require_session)
+):
+    current_user = db.get(User, auth_session.user_id)
+
+    if current_user is None:
+        raise authentication_required()
+
+    if current_user.account_role != "Professor":
+        raise HTTPException(
+            status_code=403,
+            detail="Only professors can edit classes."
+        )
+
+    course = db.get(CourseClass, class_id)
+
+    if course is None or course.professor_id != current_user.id:
+        raise HTTPException(
+            status_code=404,
+            detail="Class not found."
+        )
+
+    course.course_name = data.course_name
+    course.crn = data.crn
+    course.semester = data.semester
+
+    try:
+        db.commit()
+
+    except IntegrityError as exc:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=409,
+            detail="A class with this CRN already exists."
+        ) from exc
+
+    db.refresh(course)
+
+    return course
+
+@router.delete(
+    "/{class_id}",
+    status_code=status.HTTP_204_NO_CONTENT
+)
+def delete_class(
+    class_id: int,
+    db: Session = Depends(get_session),
+    auth_session: AuthSession = Depends(require_session)
+):
+    current_user = db.get(User, auth_session.user_id)
+
+    if current_user is None:
+        raise authentication_required()
+
+    if current_user.account_role != "Professor":
+        raise HTTPException(
+            status_code=403,
+            detail="Only professors can delete classes."
+        )
+
+    course = db.get(CourseClass, class_id)
+
+    if course is None or course.professor_id != current_user.id:
+        raise HTTPException(
+            status_code=404,
+            detail="Class not found."
+        )
+
+    project = db.scalars(
+        select(Project).where(Project.class_id == class_id)
+    ).first()
+
+    if project is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot delete a class containing projects."
+        )
+
+    try:
+        db.query(ClassRoster).filter(
+            ClassRoster.class_id == class_id
+        ).delete()
+
+        db.delete(course)
+        db.commit()
+
+    except IntegrityError as exc:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=409,
+            detail="Unable to delete class."
+        ) from exc

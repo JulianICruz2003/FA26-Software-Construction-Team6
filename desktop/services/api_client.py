@@ -252,3 +252,26 @@ class ApiClient:
 
             response.raise_for_status()
             return response.json()
+    def update_class(self, class_id, course_name, crn, semester):
+        with httpx.Client(timeout=5.0) as client:
+            response = client.put(
+                f"{self.base_url}/classes/{class_id}",
+                headers=self._auth_headers(),
+                json={
+                    "course_name": course_name,
+                    "crn": crn,
+                    "semester": semester
+                }
+            )
+
+            response.raise_for_status()
+            return response.json()
+
+    def delete_class(self, class_id):
+        with httpx.Client(timeout=5.0) as client:
+            response = client.delete(
+                f"{self.base_url}/classes/{class_id}",
+                headers=self._auth_headers()
+            )
+
+            response.raise_for_status()

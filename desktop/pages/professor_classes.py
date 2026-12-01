@@ -5,11 +5,17 @@ from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QHeaderView,
-    QAbstractItemView
+    QAbstractItemView,
+    QHBoxLayout,
+    QMessageBox,
+    QDialog,
+    QFormLayout,
+    QLineEdit,
+    QDialogButtonBox
 )
 
 from desktop.pages.dashboard import FeaturePage
-from desktop.ui.components import text_label
+from desktop.ui.components import text_label, button
 
 
 class MyClassesPage(FeaturePage):
@@ -126,6 +132,22 @@ class MyClassesPage(FeaturePage):
 
         # Connect class selection to roster retrieval
         self.table.itemSelectionChanged.connect(self.load_roster)
+        details_button = button("View Details", "secondary")
+        edit_button = button("Edit Class", "secondary")
+        delete_button = button("Delete Class", "secondary")
+
+        details_button.clicked.connect(self.view_details)
+        edit_button.clicked.connect(self.edit_class)
+        delete_button.clicked.connect(self.delete_class)
+
+        actions = QHBoxLayout()
+
+        actions.addWidget(details_button)
+        actions.addWidget(edit_button)
+        actions.addWidget(delete_button)
+        actions.addStretch()
+
+        self.layout_box.insertLayout(3, actions)
 
     def load_classes(self):
         # Remove previously displayed records
@@ -217,3 +239,154 @@ class MyClassesPage(FeaturePage):
         self.roster_status.setText(
             f"{class_name} | {len(students)} enrolled students"
         )
+    def get_selected_class(self):
+        selected_rows = self.table.selectionModel().selectedRows()
+
+        if not selected_rows:
+            QMessageBox.warning(
+                self,
+                "Class Management",
+                "Please select a class first."
+            )
+            return None
+
+        row = selected_rows[0].row()
+
+        return {
+            "id": self.table.item(row, 0).data(
+                Qt.ItemDataRole.UserRole
+            ),
+            "course_name": self.table.item(row, 0).text(),
+            "crn": self.table.item(row, 1).text(),
+            "semester": self.table.item(row, 2).text()
+        }
+    def view_details(self):
+        course = self.get_selected_class()
+
+        if course is None:
+            return
+
+        try:
+            students = self.api_client.get_class_roster(
+                course["id"]
+            )
+
+        except httpx.HTTPError:
+            QMessageBox.warning(
+                self,
+                "Error",
+                "Unable to retrieve class details."
+            )
+            return
+
+        QMessageBox.information(
+            self,
+            "Class Details",
+            f"Course Name: {course['course_name']}\n"
+            f"CRN: {course['crn']}\n"
+            f"Semester: {course['semester']}\n"
+            f"Enrolled Students: {len(students)}"
+        )
+    def edit_class(self):
+        course = self.get_selected_class()
+
+        if course is None:
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Edit Class")
+        dialog.setMinimumWidth(400)
+
+        layout = QFormLayout(dialog)
+
+        name_input = QLineEdit(course["course_name"])
+        crn_input = QLineEdit(course["crn"])
+        semester_input = QLineEdit(course["semester"])
+
+        layout.addRow("Course Name:", name_input)
+        layout.addRow("CRN:", crn_input)
+        layout.addRow("Semester:", semester_input)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save |
+            QDialogButtonBox.StandardButton.Cancel
+        )
+
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+
+        layout.addRow(buttons)
+
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        try:
+            self.api_client.update_class(
+                course["id"],
+                name_input.text().strip(),
+                crn_input.text().strip(),
+                semester_input.text().strip()
+            )
+
+        except httpx.HTTPError:
+            QMessageBox.warning(
+                self,
+                "Error",
+                "Unable to update class. Check your information."
+            )
+            return
+
+        QMessageBox.information(
+            self,
+            "Success",
+            "Class updated successfully."
+        )
+
+        self.load_classes()
+    def delete_class(self):
+        course = self.get_selected_class()
+
+        if course is None:
+            return
+
+        confirmation = QMessageBox.question(
+            self,
+            "Delete Class",
+            f"Are you sure you want to delete "
+            f"{course['course_name']}?",
+            QMessageBox.StandardButton.Yes |
+            QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No
+        )
+
+        if confirmation != QMessageBox.StandardButton.Yes:
+            return
+
+        try:
+            self.api_client.delete_class(course["id"])
+
+        except httpx.HTTPStatusError as exc:
+            QMessageBox.warning(
+                self,
+                "Error",
+                str(exc.response.json().get(
+                    "detail", "Unable to delete class."
+                ))
+            )
+            return
+
+        except httpx.RequestError:
+            QMessageBox.warning(
+                self,
+                "Error",
+                "Unable to connect to the server."
+            )
+            return
+
+        QMessageBox.information(
+            self,
+            "Success",
+            "Class deleted successfully."
+        )
+
+        self.load_classes()
