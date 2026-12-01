@@ -221,7 +221,7 @@ def test_student_dashboard_refreshes_counts_after_join_and_create(qt_widget, mon
     dashboard.projects_overview.body.itemAt(2).widget().click()
     assert window.current_project == projects[0]
     assert window.project_workspace.title.text() == "Field report"
-    assert [window.project_workspace.tabs.tabText(i) for i in range(4)] == [
+    assert [window.project_workspace.tabs.tabText(i) for i in range(window.project_workspace.tabs.count())] == [
         "Overview", "Tasks", "Files", "Team",
     ]
 

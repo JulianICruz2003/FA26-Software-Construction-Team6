@@ -43,26 +43,6 @@ class ProjectWorkspacePage(QWidget):
         self.team_tab = TeamTab(api_client)
         self.tabs.addTab(self.team_tab, "Team")
 
-
-        # Placeholder tabs
-        tab_names = [
-            "Diagrams",
-            "Activity"
-        ]
-
-        for name in tab_names:
-            tab = QWidget()
-            tab_layout = vertical_layout(tab, margin=tokens.LG)
-
-            label = text_label(
-                f"{name} features will be implemented here."
-            )
-
-            tab_layout.addWidget(label)
-            tab_layout.addStretch()
-
-            self.tabs.addTab(tab, name)
-
         layout.addWidget(self.tabs)
 
     def display_project(self, project):
