@@ -56,7 +56,8 @@ def test_migrated_foreign_keys_cascade_on_project_deletion(postgres_engine):
         transaction.rollback()
 
 
-def test_projects_round_trip_metadata_and_default_fields(api):
+def test_projects_round_trip_metadata_and_default_fields(signed_in_api):
+    api = signed_in_api
     payload = {
         "name": "Field survey",
         "description": "Map the site",
@@ -64,18 +65,19 @@ def test_projects_round_trip_metadata_and_default_fields(api):
         "team_name": "Survey team",
     }
     first = created(api, "/projects", **payload)
-    assert first == {"id": first["id"], **payload}
+    assert first == {"id": first["id"], "class_id": None, "course": None, **payload}
     second = created(api, "/projects", name="Another project")
     assert second == {
         "id": second["id"], "name": "Another project",
-        "description": "", "deadline": None, "team_name": None,
+        "description": "", "deadline": None, "team_name": None, "class_id": None, "course": None,
     }
     response = api.get("/projects")
     assert response.status_code == 200
     assert response.json() == [second, first]
 
 
-def test_tasks_are_project_scoped_and_completion_is_reversible(api):
+def test_tasks_are_project_scoped_and_completion_is_reversible(signed_in_api):
+    api = signed_in_api
     project = created(api, "/projects", name="First")
     other = created(api, "/projects", name="Second")
     tasks = f"/projects/{project['id']}/tasks"
@@ -108,7 +110,8 @@ def test_tasks_are_project_scoped_and_completion_is_reversible(api):
         assert api.get(tasks).json() == [expected]
 
 
-def test_task_due_dates_and_student_assignments_can_be_created_and_updated(api):
+def test_task_due_dates_and_student_assignments_can_be_created_and_updated(signed_in_api):
+    api = signed_in_api
     project = created(api, "/projects", name="Field survey")
     student = created(
         api, "/users", name="Alex Student", email="alex@utep.edu"
@@ -160,7 +163,10 @@ def test_task_due_dates_and_student_assignments_can_be_created_and_updated(api):
         "due_date": None,
     }
 
-    member = api.get(members).json()[0]
+    member = next(
+        item for item in api.get(members).json()
+        if item["user_id"] == student["id"]
+    )
     assert api.delete(f"{members}/{member['id']}").status_code == 204
     unassigned = api.get(tasks).json()[0]
     assert unassigned["assignee_id"] is None
@@ -168,7 +174,8 @@ def test_task_due_dates_and_student_assignments_can_be_created_and_updated(api):
     assert unassigned["assigned_at"] is None
 
 
-def test_task_status_workflow_records_assignment_and_completion_times(api):
+def test_task_status_workflow_records_assignment_and_completion_times(signed_in_api):
+    api = signed_in_api
     project = created(api, "/projects", name="Field survey")
     alex = created(api, "/users", name="Alex Student", email="alex@utep.edu")
     sam = created(api, "/users", name="Sam Student", email="sam@utep.edu")
@@ -229,7 +236,8 @@ def test_task_status_workflow_records_assignment_and_completion_times(api):
     ]
 
 
-def test_task_status_rejects_unknown_or_conflicting_values(api):
+def test_task_status_rejects_unknown_or_conflicting_values(signed_in_api):
+    api = signed_in_api
     project = created(api, "/projects", name="Field survey")
     tasks = f"/projects/{project['id']}/tasks"
     task = created(api, tasks, title="Collect samples")
@@ -242,7 +250,8 @@ def test_task_status_rejects_unknown_or_conflicting_values(api):
     ).status_code == 422
 
 
-def test_task_assignee_must_be_a_project_student(api):
+def test_task_assignee_must_be_a_project_student(signed_in_api):
+    api = signed_in_api
     project = created(api, "/projects", name="Field survey")
     student = created(
         api, "/users", name="Alex Student", email="alex@utep.edu"
@@ -267,25 +276,29 @@ def test_users_normalize_email_and_reject_duplicates(api):
     assert api.get("/users").json() == [user]
 
 
-def test_membership_add_list_duplicate_and_remove(api):
+def test_membership_add_list_duplicate_and_remove(signed_in_api):
+    api = signed_in_api
     project = created(api, "/projects", name="First")
     other = created(api, "/projects", name="Second")
     user = created(api, "/users", name="Student", email="student@miners.utep.edu")
     members = f"/projects/{project['id']}/members"
     other_members = f"/projects/{other['id']}/members"
+    owner = api.get(members).json()[0]
+    other_owner = api.get(other_members).json()[0]
+    assert owner["project_role"] == other_owner["project_role"] == "Owner"
     assignment = {"user_id": user["id"], "project_role": "Team Lead"}
     member = created(api, members, **assignment)
     assert member == {
         **user, **assignment, "id": member["id"],
     }
     assert api.post(members, json=assignment).status_code == 409
-    assert api.get(members).json() == [member]
-    assert api.get(other_members).json() == []
+    assert api.get(members).json() == [owner, member]
+    assert api.get(other_members).json() == [other_owner]
     assert api.delete(f"{other_members}/{member['id']}").status_code == 404
-    assert api.get(members).json() == [member]
+    assert api.get(members).json() == [owner, member]
     assert api.delete(f"{members}/{member['id']}").status_code == 204
-    assert api.get(members).json() == []
-    assert api.get("/users").json() == [user]
+    assert api.get(members).json() == [owner]
+    assert user in api.get("/users").json()
 
 
 @pytest.mark.parametrize(
@@ -310,13 +323,18 @@ def test_membership_add_list_duplicate_and_remove(api):
         ("DELETE", "/projects/-1/members/-1", None, 404),
     ],
 )
-def test_invalid_requests_and_missing_resources(api, method, path, body, expected):
+def test_invalid_requests_and_missing_resources(signed_in_api, method, path, body, expected):
+    api = signed_in_api
+    if expected == 422 and path.startswith("/projects/-1/"):
+        project = created(api, "/projects", name="Validation fixture")
+        path = path.replace("/projects/-1/", f"/projects/{project['id']}/", 1)
     response = api.request(method, path, json=body)
     assert response.status_code == expected, response.text
 
 
-def test_membership_requires_existing_user(api):
+def test_membership_requires_existing_user(signed_in_api):
+    api = signed_in_api
     project = created(api, "/projects", name="Survey")
-    response = api.post(f"/projects/{project['id']}/members", json={"user_id": 1})
+    response = api.post(f"/projects/{project['id']}/members", json={"user_id": 2_147_483_647})
     assert response.status_code == 404
     assert response.json() == {"detail": "User not found"}

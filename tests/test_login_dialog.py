@@ -28,6 +28,7 @@ def http_status_error(status_code):
 def window_api_client():
     api_client = Mock()
     api_client.get_projects.return_value = []
+    api_client.get_classes.return_value = []
     return api_client
 
 

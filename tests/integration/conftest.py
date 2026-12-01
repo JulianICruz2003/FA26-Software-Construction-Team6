@@ -106,3 +106,37 @@ def api(db_connection, postgres_engine, monkeypatch):
         patch.setattr("server.main.get_engine", lambda: postgres_engine)
         with TestClient(app) as client:
             yield client
+
+
+@pytest.fixture
+def account_session(db_connection):
+    """Create fictional accounts with valid bearer sessions for API tests."""
+    from datetime import UTC, datetime, timedelta
+    from secrets import token_urlsafe
+
+    from server.auth import token_digest
+    from server.models import AuthSession, User
+
+    def create(name, role="Student"):
+        address = name.lower().replace(" ", "-")
+        user_id = db_connection.scalar(
+            User.__table__.insert().values(
+                name=name, email=f"{address}@example.com", account_role=role,
+            ).returning(User.id)
+        )
+        token = token_urlsafe(32)
+        db_connection.execute(AuthSession.__table__.insert().values(
+            token_digest=token_digest(token),
+            user_id=user_id,
+            expires_at=datetime.now(UTC) + timedelta(hours=1),
+        ))
+        return user_id, {"Authorization": f"Bearer {token}"}
+
+    return create
+
+
+@pytest.fixture
+def signed_in_api(api, account_session):
+    _, headers = account_session("Project Creator")
+    api.headers.update(headers)
+    return api

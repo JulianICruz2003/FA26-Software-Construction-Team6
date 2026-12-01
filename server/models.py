@@ -2,7 +2,7 @@
 from datetime import date, datetime
 
 from sqlalchemy import Date, DateTime, String, func
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from sqlalchemy import ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
@@ -20,6 +20,7 @@ class Project(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     class_id: Mapped[int | None] = mapped_column( ForeignKey("classes.id", name="fk_projects_class_id"), nullable=True, index=True)
+    course: Mapped["CourseClass | None"] = relationship()
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str] = mapped_column(String(500), default="", nullable=False)
     deadline: Mapped[date | None] = mapped_column(Date)

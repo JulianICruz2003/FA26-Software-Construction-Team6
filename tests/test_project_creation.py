@@ -14,31 +14,36 @@ from desktop.dialogs.create_project import CreateProjectDialog
 from desktop.pages.projects import ProjectsPage
 from desktop.pages.workspace.overview import OverviewTab
 from desktop.services import api_client
+from server.auth import require_session
 from server.database import get_session
 from server.main import app
-from server.models import Project
+from server.models import AuthSession, Base, User
 
 
 @pytest.fixture
-def project_api():
+def project_api(monkeypatch):
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
-    Project.__table__.create(engine)
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        student = User(name="Test Student", email="project-student@example.com", account_role="Student")
+        session.add(student)
+        session.flush()
+        user_id = student.id
+        session.commit()
 
     def test_session():
         with Session(engine) as session:
             yield session
 
-    app.dependency_overrides[get_session] = test_session
-    try:
-        with TestClient(app) as client:
-            yield client
-    finally:
-        app.dependency_overrides.pop(get_session)
-        engine.dispose()
+    monkeypatch.setitem(app.dependency_overrides, get_session, test_session)
+    monkeypatch.setitem(app.dependency_overrides, require_session, lambda: AuthSession(user_id=user_id))
+    with TestClient(app) as client:
+        yield client
+    engine.dispose()
 
 
 def test_desktop_submits_and_displays_all_project_fields(qt_widget, monkeypatch):
@@ -53,6 +58,7 @@ def test_desktop_submits_and_displays_all_project_fields(qt_widget, monkeypatch)
     }
 
     def handle_request(request):
+        assert request.headers["Authorization"] == "Bearer test-session"
 
         # Return available classes for the dropdown
         if request.url.path == "/classes":
@@ -88,7 +94,9 @@ def test_desktop_submits_and_displays_all_project_fields(qt_widget, monkeypatch)
         SimpleNamespace(Client=lambda **kwargs: httpx.Client(transport=transport, **kwargs)),
     )
 
-    page = qt_widget(ProjectsPage, api_client.ApiClient())
+    client = api_client.ApiClient()
+    client.access_token = "test-session"
+    page = qt_widget(ProjectsPage, client, personal=True)
     page.create_button.click()
 
     assert projects == [{"id": 1, **expected}]
@@ -110,7 +118,7 @@ def test_api_persists_all_project_fields(project_api):
     }
     response = project_api.post("/projects", json=payload)
     assert response.status_code == 201
-    assert response.json() == {"id": 1, **payload}
+    assert response.json() == {"id": 1, "class_id": None, "course": None, **payload}
     assert project_api.get("/projects").json() == [response.json()]
 
 
