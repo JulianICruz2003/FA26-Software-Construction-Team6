@@ -179,7 +179,7 @@ class MainWindow(QMainWindow):
 
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.navigate("My Classes")
-            feedback = self.page_by_name["My Classes"].join_status
+            feedback = self.page_by_name["My Classes"].enrollment_status
             feedback.set_feedback(f"Successfully joined {dialog.joined_course['course_name']}.", "success")
             feedback.show()
 

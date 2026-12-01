@@ -23,7 +23,7 @@ class ProfessorDashboard(DashboardPage):
                 ("Monitor Project Progress", "Reviews / Progress"),
             ),
             (
-                ("My Classes", "Class management and enrollment rosters are under development."),
+                ("My Classes", "View enrollment codes and student rosters for your classes."),
                 ("Class Projects", "Project lists for classes you teach are under development."),
                 ("Reviews / Progress", "Student task assignments, due dates, and completion "
                  "tracking are under development."),

@@ -1,15 +1,20 @@
 import httpx
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QHeaderView,
+    QLineEdit,
     QAbstractItemView
 )
 
 from desktop.pages.dashboard import FeaturePage
 from desktop.ui.components import text_label
+from desktop.ui.layouts import form_layout
+
+
+ENROLLMENT_CODE_ROLE = Qt.ItemDataRole.UserRole + 1
 
 
 class MyClassesPage(FeaturePage):
@@ -25,6 +30,7 @@ class MyClassesPage(FeaturePage):
         # Classes table
         self.table = QTableWidget()
         self.table.setColumnCount(3)
+        self.table.setAccessibleName("Classes taught")
 
         self.table.setHorizontalHeaderLabels([
             "Course Name",
@@ -70,6 +76,13 @@ class MyClassesPage(FeaturePage):
             self.layout_box.count() - 1, 0
         )
 
+        self.enrollment_code = QLineEdit()
+        self.enrollment_code.setReadOnly(True)
+        self.enrollment_code.setPlaceholderText("Select a class to view its code")
+        code_form = form_layout()
+        code_form.addRow("&Enrollment code", self.enrollment_code)
+        self.layout_box.insertLayout(self.layout_box.count() - 1, code_form)
+
         # Student roster heading
         self.roster_heading = text_label("Student Roster", "section")
 
@@ -82,6 +95,7 @@ class MyClassesPage(FeaturePage):
         self.roster_table = QTableWidget()
 
         self.roster_table.setColumnCount(2)
+        self.roster_table.setAccessibleName("Student roster")
 
         self.roster_table.setHorizontalHeaderLabels([
             "Student Name",
@@ -125,7 +139,33 @@ class MyClassesPage(FeaturePage):
         )
 
         # Connect class selection to roster retrieval
-        self.table.itemSelectionChanged.connect(self.load_roster)
+        self.table.itemSelectionChanged.connect(self.show_selected_class)
+        self.roster_timer = QTimer(self)
+        self.roster_timer.setInterval(5000)
+        self.roster_timer.timeout.connect(self.load_roster)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.update_roster_timer()
+
+    def hideEvent(self, event):
+        self.roster_timer.stop()
+        super().hideEvent(event)
+
+    def update_roster_timer(self):
+        if self.isVisible() and self.table.selectionModel().hasSelection():
+            self.roster_timer.start()
+        else:
+            self.roster_timer.stop()
+
+    def show_selected_class(self):
+        rows = self.table.selectionModel().selectedRows()
+        item = self.table.item(rows[0].row(), 0) if rows else None
+        code = item.data(ENROLLMENT_CODE_ROLE) if item is not None else None
+        self.enrollment_code.setText(code or "")
+        self.roster_table.setRowCount(0)
+        self.load_roster()
+        self.update_roster_timer()
 
     def load_classes(self):
         # Remove previously displayed records
@@ -134,7 +174,7 @@ class MyClassesPage(FeaturePage):
         try:
             classes = self.api_client.get_classes()
 
-        except httpx.HTTPError:
+        except (httpx.HTTPError, ValueError):
             self.status.setText("Unable to retrieve classes.")
             return
 
@@ -154,6 +194,7 @@ class MyClassesPage(FeaturePage):
                 course["id"]
             )
 
+            name_item.setData(ENROLLMENT_CODE_ROLE, course.get("enrollment_code"))
             self.table.setItem(row, 0, name_item)
 
             self.table.setItem(
@@ -169,9 +210,6 @@ class MyClassesPage(FeaturePage):
         )
 
     def load_roster(self):
-        # Clear the previously displayed roster
-        self.roster_table.setRowCount(0)
-
         selected_rows = self.table.selectionModel().selectedRows()
 
         if not selected_rows:
@@ -194,7 +232,8 @@ class MyClassesPage(FeaturePage):
         try:
             students = self.api_client.get_class_roster(class_id)
 
-        except httpx.HTTPError:
+        except (httpx.HTTPError, ValueError):
+            self.roster_table.setRowCount(0)
             self.roster_status.setText(
                 "Unable to retrieve student roster."
             )
@@ -204,15 +243,12 @@ class MyClassesPage(FeaturePage):
         self.roster_table.setRowCount(len(students))
 
         for index, student in enumerate(students):
-            self.roster_table.setItem(
-                index, 0,
-                QTableWidgetItem(student["name"])
-            )
-
-            self.roster_table.setItem(
-                index, 1,
-                QTableWidgetItem(student["email"])
-            )
+            for column, field in enumerate(("name", "email")):
+                item = self.roster_table.item(index, column)
+                if item is None:
+                    self.roster_table.setItem(index, column, QTableWidgetItem(student[field]))
+                else:
+                    item.setText(student[field])
 
         self.roster_status.setText(
             f"{class_name} | {len(students)} enrolled students"

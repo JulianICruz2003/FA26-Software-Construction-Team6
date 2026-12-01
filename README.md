@@ -182,6 +182,24 @@ database, sign in, and use **Sign Out**. Try creating the same account again
 to confirm that the duplicate is rejected. Email ownership verification and
 project authorization are still pending.
 
+### Try class enrollment
+
+Apply the latest Alembic migration before starting the API. It generates
+enrollment codes for existing classes and preserves existing enrollments.
+
+1. Sign in as a provisioned Professor. Create a class, go to **My Classes**,
+   then select the class and copy its **Enrollment code**.
+2. Open a second desktop client and sign in as a Student. Choose **My Classes**
+   → **Join Class**. Try a malformed code, then paste the professor's code and
+   verify the class appears. Try the same code again to verify the duplicate
+   enrollment message.
+3. On the professor's client, keep the class selected. The roster updates
+   within about five seconds and shows the student's name and email.
+4. On the student's client, select the class and choose **Leave Class**. Cancel
+   once and verify the class remains. Repeat and confirm the leave. Verify the
+   class disappears from **My Classes** and the student disappears from the
+   professor's roster. Use the same code again to verify that rejoining works.
+
 ### Features currently available in local development
 
 | Feature | Current behavior |
@@ -191,13 +209,18 @@ project authorization are still pending.
 | Team | List, add, and remove project memberships; create passwordless development Student records; saved in PostgreSQL |
 | Files | Select/remove local files in the UI only; no upload, download, or persistence yet |
 | Overview | Shows the project description, deadline, and team name. Status and summary counts remain placeholders |
-| Diagrams, Activity, Courses, Reviews | Planned or placeholder features |
+| Class enrollment | Professors share enrollment codes and view their class rosters. Students join by code and can leave their classes |
+| Diagrams, Activity, Reviews | Planned or placeholder features |
 | Accounts | Desktop Student registration, sign-in and sign-out, and [Student and Professor dashboards](docs/dashboards.md) |
 
 ### Current development API routes
 
 | Method | Route | Purpose |
 | --- | --- | --- |
+| GET / POST | `/classes` | List enrolled or taught classes, or create a class as a professor |
+| POST | `/classes/join` | Join a class as a student with its enrollment code |
+| GET | `/classes/{class_id}/roster` | View the roster as the professor teaching the class |
+| DELETE | `/classes/{class_id}/enrollment` | Leave a class as the signed-in student |
 | GET / POST | `/projects` | List or create projects |
 | GET / POST | `/projects/{project_id}/tasks` | List or create tasks for a project |
 | PATCH | `/projects/{project_id}/tasks/{task_id}` | Update task completion |
@@ -210,10 +233,10 @@ project authorization are still pending.
 | GET | `/auth/me` | Return the bearer token's user |
 | POST | `/auth/logout` | Revoke the bearer session |
 
-Only `/auth/me` and `/auth/logout` require a bearer token today. Project, task,
-user-directory, and membership access controls are planned. Keep the API on
-loopback. See the [authentication guide](docs/authentication.md) for migration
-and account provisioning.
+The class routes, `/auth/me`, and `/auth/logout` require a bearer token.
+Only the professor teaching a class receives its enrollment code from the API.
+Keep the API on loopback. See the [authentication guide](docs/authentication.md)
+for migration and account provisioning.
 
 **Stop development services**
 
