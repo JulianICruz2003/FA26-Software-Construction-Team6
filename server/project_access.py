@@ -37,10 +37,11 @@ def require_project(
     project_id: int,
     db: Annotated[Session, Depends(get_session)],
     auth_session: Annotated[AuthSession, Depends(require_session)],
-) -> None:
+) -> Project:
     project = db.scalar(visible_projects(auth_session.user_id).where(Project.id == project_id))
     if project is None:
         raise HTTPException(404, "Project not found")
+    return project
 
 
 def save_project(db, project, creator_id):

@@ -1,7 +1,7 @@
-
 import os
 import sys
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import httpx
 from dotenv import load_dotenv
@@ -284,4 +284,57 @@ class ApiClient:
                 headers=self._auth_headers()
             )
 
+            response.raise_for_status()
+
+    def get_project_files(self, project_id):
+        with httpx.Client(timeout=5.0) as client:
+            response = client.get(
+                f"{self.base_url}/projects/{project_id}/files", headers=self._auth_headers(),
+            )
+            response.raise_for_status()
+            return response.json()
+
+    def upload_project_file(self, project_id, local_path):
+        path = Path(local_path)
+        with path.open("rb") as source, httpx.Client(timeout=30.0) as client:
+            response = client.post(
+                f"{self.base_url}/projects/{project_id}/files",
+                headers=self._auth_headers(),
+                files={"file": (path.name, source, "application/octet-stream")},
+            )
+            response.raise_for_status()
+            return response.json()
+
+    def download_project_file(self, project_id, file_id, destination_path):
+        destination = Path(destination_path)
+        if os.path.lexists(destination):
+            raise FileExistsError(destination)
+
+        temporary = None
+        try:
+            with httpx.Client(timeout=30.0) as client, client.stream(
+                "GET", f"{self.base_url}/projects/{project_id}/files/{file_id}/download",
+                headers={**self._auth_headers(), "Accept-Encoding": "identity"},
+            ) as response:
+                response.raise_for_status()
+                length = response.headers.get("Content-Length")
+                size = 0
+                with NamedTemporaryFile(prefix=".miner-download-", dir=destination.parent, delete=False) as target:
+                    temporary = Path(target.name)
+                    for chunk in response.iter_bytes(chunk_size=1024 * 1024):
+                        size += target.write(chunk)
+                if length is not None and size != int(length):
+                    raise ValueError("Incomplete download.")
+            # Atomically publish the complete file. A concurrently created destination is preserved.
+            os.link(temporary, destination)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+
+    def delete_project_file(self, project_id, file_id):
+        with httpx.Client(timeout=5.0) as client:
+            response = client.delete(
+                f"{self.base_url}/projects/{project_id}/files/{file_id}",
+                headers=self._auth_headers(),
+            )
             response.raise_for_status()

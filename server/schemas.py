@@ -42,6 +42,18 @@ class ProjectRead(BaseModel):
     course: ProjectCourseRead | None
 
 
+class ProjectFileRead(BaseModel):
+    id: int
+    project_id: int
+    uploaded_by_id: int
+    uploaded_by_name: str
+    original_filename: str
+    size_bytes: int
+    content_type: str
+    uploaded_at: datetime
+    can_delete: bool
+
+
 TaskStatus = Literal["To Do", "In Progress", "Completed"]
 
 

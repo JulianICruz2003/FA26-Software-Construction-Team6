@@ -17,7 +17,7 @@ The API derives enrollment and project access from the bearer session.
   New Project uses the existing dialog and refreshes the list after creation.
   Double-click a project or select it and press Enter to open the workspace.
 - **Project Workspace** retains its Overview, Tasks, Files, and Team tabs.
-  Files are local selections. My Tasks opens the Tasks tab for the selected
+  Files are shared through the authenticated project API. My Tasks opens the Tasks tab for the selected
   project or opens My Projects to choose one.
 
 ## Professor workflow
@@ -108,3 +108,31 @@ inferred or assigned. The schema and Alembic revision chain are unchanged.
 4. Select a class with no projects and cancel deletion once. Confirm on the
    second attempt and verify that the class and its roster are cleared. Repeat
    at the minimum window size and with display scaling enabled.
+
+
+### Project Files acceptance on macOS
+
+1. Activate the Python 3.12 environment and install the development requirements.
+   Set a private persistent storage directory in `.env` if you want to override the default.
+2. Run `docker compose up -d db`, `python -m alembic upgrade head`, and
+   `python -m uvicorn server.main:app --reload`. In a second terminal, run
+   `python -m desktop.main`.
+3. Sign in as a student and upload multiple files in a project workspace. Check
+   name, type, size, uploader, and local upload time. Switch projects and confirm
+   that the lists stay separate.
+4. Sign in as an authorized teammate and refresh. Download a file to a new local
+   path and compare it to the original with `shasum -a 256`. Upload another file
+   and confirm that it shows the teammate's name.
+5. Restart the desktop app and backend and check that both files remain. Users
+   on different computers must connect to the same backend and persistent
+   storage using an approved deployment.
+6. As an ordinary member, verify that you can remove your own uploads. Verify
+   that the owner or the professor teaching the associated class can remove
+   another user's upload. Cancel the dialog once before confirming.
+7. Attempt an upload larger than the configured limit and confirm it is rejected.
+   Repeat at the minimum window size or with increased display scaling.
+
+Downloads require a local destination filesystem that supports hard links so the
+complete temporary download can be published atomically without replacing an
+existing file. If your destination does not support hard links, use another
+local directory.
