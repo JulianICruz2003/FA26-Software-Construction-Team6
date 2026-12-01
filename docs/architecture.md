@@ -38,16 +38,19 @@ Widgets call the [HTTPX API client](../desktop/services/api_client.py) synchrono
 | --- | --- | --- |
 | GET | `/health` | Returns API liveness. |
 | GET | `/health/db` | Returns database connectivity status. Returns 503 on a SQLAlchemy connection or query error. |
-| GET | `/projects` | Lists all projects, newest ID first. |
+| GET | `/projects` | Lists projects visible to the authenticated user, newest ID first. |
 | POST | `/projects` | Creates a project from its name, description, deadline, and team name. Returns 201. Description defaults to an empty string. Deadline and team name are optional. |
+| PATCH / DELETE | `/projects/{project_id}` | Owner or teaching professor edits metadata or deletes the project after shared files are removed. |
+| POST | `/classes/join` | Enrolls the authenticated student using a code. |
+| DELETE | `/classes/{class_id}/enrollment` | Removes the authenticated student's enrollment. |
 | GET | `/projects/{project_id}/tasks` | Lists tasks for the project. |
 | POST | `/projects/{project_id}/tasks` | Creates a task from its title with an optional status (defaults to `To Do`), due date, and student assignee. Returns 201. |
 | PATCH | `/projects/{project_id}/tasks/{task_id}` | Updates any of the title, `status` (`To Do`, `In Progress`, `Completed`), due date, or assignee. `is_complete` is still accepted and kept in step with `status`. The task must belong to the project in the path. |
-| GET | `/users` | Lists development user records, including email and account role. |
-| POST | `/users` | Creates a passwordless development Student. Returns 201, or 409 for a duplicate normalized email. |
+| GET | `/users` | Lists the authenticated directory, including email and account role. |
+| POST | `/users` | Allows professors to create a passwordless development Student. Returns 201, or 409 for a duplicate normalized email. |
 | GET | `/projects/{project_id}/members` | Lists memberships joined to user details. |
-| POST | `/projects/{project_id}/members` | Adds an existing user to a project with a project role. Returns 201, or 409 for a duplicate membership. |
-| DELETE | `/projects/{project_id}/members/{membership_id}` | Removes a membership from the specified project and returns 204. The user record remains. |
+| POST | `/projects/{project_id}/members` | Allows owners and teaching professors to add an existing user with a project role. Returns 201, or 409 for a duplicate membership. |
+| DELETE | `/projects/{project_id}/members/{membership_id}` | Allows owners and teaching professors to remove a non-owner membership and returns 204. The user record remains. |
 | POST | `/auth/register` | Creates a Student with password credentials. Returns 201 or 409 for an existing email. |
 | POST | `/auth/login` | Returns an expiring bearer token for valid credentials. Returns 401 for invalid credentials. |
 | GET | `/auth/me` | Returns the user for a valid bearer token. Returns 401 for a missing, invalid, revoked, or expired token. |
@@ -92,7 +95,7 @@ Run `docker compose up -d db`, then `python -m alembic upgrade head` before star
 | Projects and tasks | Global project listing and creation, saved project metadata, project-scoped task listing and creation, and task completion. The API also supports reopening tasks. | Personal and class project workflows, ownership, and additional editing and deletion actions. |
 | Users and teams | Development user records and project membership listing, addition, and removal. | Student invitations and professor-managed class rosters. |
 | Authentication | Student registration, email/password login, current user, and logout. Trusted operators can provision Professor accounts and activate passwordless records. | PySide6 login and session handling. |
-| Authorization | Account and project roles are stored as labels. They grant no permissions today. | FastAPI will enforce access based on the authenticated user, project ownership, membership, and role. The desktop will provide role-specific workflows. |
+| Authorization | Project visibility uses explicit membership or teaching authority. Class codes are visible only to the teaching professor. | Project owners and teaching professors manage projects and memberships. |
 | Files | Authorized users can upload, list, download, and remove persistent project files. | See storage and recovery below. |
 
 Keep the current API in local development. Shared deployment requires HTTPS and access controls on business routes. See the [authentication guide](authentication.md) for provisioning and session details. PostgreSQL credentials belong on the server side.
@@ -111,8 +114,9 @@ PostgreSQL stores project ID, uploader ID, original name, UUID storage key,
 byte count, type metadata, and an upload timestamp. Responses return the current
 uploader name from the users table. The session supplies the uploader ID.
 Project and uploader foreign keys restrict deletion while file records exist.
-There is no project deletion endpoint. If one is added, it needs a file cleanup
-workflow before project deletion can succeed.
+Project deletion returns 409 while shared files remain. Once they are removed,
+project deletion cascades to tasks and memberships while preserving accounts
+and class enrollments.
 
 The backend writes bytes to `PROJECT_FILES_STORAGE_DIR`, defaulting to
 `~/.miner-project-hub/project-files` for the backend account. Keep this directory
@@ -161,3 +165,18 @@ confirming no request is in flight. If metadata exists but neither filename does
 recover the bytes from a matching backup. Review discrepancies before removing
 anything permanently. Alembic downgrade removes metadata, so back up both stores
 before downgrading.
+
+
+## Collaboration and enrollment
+
+Authorized project collaborators can create and update tasks. The API checks the
+project and task association, validates assignees as student members, and
+serializes task writes with membership changes. Team Lead continues to be a
+project role and does not confer membership or project management authority.
+Removing a member clears their task assignments in that project.
+
+Enrollment codes are generated by PostgreSQL and available to the teaching
+professor. Student class and project responses omit the code. Leaving a class
+removes only the student's roster row. Explicit project membership, ownership,
+tasks, and files remain. Alembic head `c18220ef3ae1` joins the enrollment and
+file branches while retaining all earlier revisions.

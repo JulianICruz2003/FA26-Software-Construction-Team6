@@ -43,26 +43,6 @@ class ProjectWorkspacePage(QWidget):
         self.team_tab = TeamTab(api_client)
         self.tabs.addTab(self.team_tab, "Team")
 
-
-        # Placeholder tabs
-        tab_names = [
-            "Diagrams",
-            "Activity"
-        ]
-
-        for name in tab_names:
-            tab = QWidget()
-            tab_layout = vertical_layout(tab, margin=tokens.LG)
-
-            label = text_label(
-                f"{name} features will be implemented here."
-            )
-
-            tab_layout.addWidget(label)
-            tab_layout.addStretch()
-
-            self.tabs.addTab(tab, name)
-
         layout.addWidget(self.tabs)
 
     def display_project(self, project):
@@ -78,4 +58,16 @@ class ProjectWorkspacePage(QWidget):
         self.files_tab.set_project(project)
         self.team_tab.set_project(project)
 
+        self.tabs.setCurrentIndex(0)
+
+
+    def clear_project(self):
+        self.title.setText("Project Workspace")
+        self.project_id.setText("No project selected")
+        self.overview.set_project({})
+        self.overview.task_status.setText("Open a project to view its tasks.")
+        self.overview.progress.hide()
+        self.tasks_tab.clear_project()
+        self.files_tab.clear_project()
+        self.team_tab.clear_project()
         self.tabs.setCurrentIndex(0)

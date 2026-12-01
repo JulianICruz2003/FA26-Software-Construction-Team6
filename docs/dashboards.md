@@ -12,8 +12,9 @@ The API derives enrollment and project access from the bearer session.
   across accessible projects. It shows status totals and previews upcoming
   and overdue tasks.
 - **My Classes** lists enrolled courses, CRNs, semesters, and personal projects
-  associated with each course. Join Class uses the CRN and semester. Successful
-  enrollment refreshes the class table.
+  associated with each course. Join Class uses the code shared by the teaching
+  professor. Use **Leave Class** to withdraw your own enrollment. The class
+  list refreshes, and explicit project membership and ownership remain in place.
 - **My Projects** lists projects the student created or joined as a member.
   Search matches project and course information. The class filter includes
   standalone projects and classes represented in the visible project list.
@@ -25,8 +26,9 @@ The API derives enrollment and project access from the bearer session.
   task's **Open Project Tasks** action to open its workspace.
 - **Project Workspace** retains its Overview, Tasks, Files, and Team tabs.
   Files are shared through the authenticated project API. Make task edits in
-  the existing Tasks tab. Return to the dashboard or My Tasks to refresh
-  your progress.
+  the existing Tasks tab. Owners and teaching professors can use **Edit Project**
+  or **Delete Project** in the workspace. Remove any shared files before deletion.
+  Return to the dashboard or My Tasks to refresh your progress.
 
 ## Professor workflow
 
@@ -41,7 +43,7 @@ The API derives enrollment and project access from the bearer session.
   cards. Select a project or task action to open its workspace.
 - **My Classes** lists taught courses with CRN, semester, and project count.
   Select a row to load its student roster and enable **View Selected Class
-  Projects**. Use **Create Class** to add a course.
+  Projects**. Use **View Details** to copy the course enrollment code and **Create Class** to add a course.
 - **Class Projects** starts with **All classes** and includes a filter for every
   taught course, including courses with zero projects. Search matches project
   names, descriptions, teams, and course metadata. Double-click a card or press
@@ -84,18 +86,18 @@ CRN, and semester), with both fields set to null for standalone projects.
 for the creator in the same transaction as the project. Creating a class project
 requires enrollment or teaching that class. Workspace task and team endpoints
 require the same project access as the list. Team operations retain their existing
-behavior for authorized users, with removal of the creator membership blocked.
+behavior for authorized users, with only owners and teaching professors allowed to change memberships. The creator membership cannot be removed.
 
 Existing project memberships continue to grant access. Projects without
 memberships remain in the database. A professor who teaches the associated
 class can still access a class project and add its team members. A standalone
 project without memberships is absent from the browser until an administrator
 can verify its membership and restore access. No historical ownership was
-inferred or assigned. The schema and Alembic revision chain are unchanged.
+inferred or assigned. The enrollment and file migration branches converge at Alembic head `c18220ef3ae1`.
 
 ## Manual acceptance
 
-1. Sign in as a professor and create a class. Check that its roster is empty.
+1. Sign in as a professor, create a class, and copy its enrollment code from View Details. Check that its roster is empty.
 2. Sign in as a new student. Confirm both dashboard totals are zero. Join the
    class and confirm the course name, CRN, and semester appear immediately.
 3. Create a standalone project and a project associated with that class. Check
@@ -197,3 +199,22 @@ Open a second terminal with the same environment and run `python -m desktop.main
    you stay out of teaching progress. Check a project with zero tasks. Stop the
    API, refresh, then restart it and retry. Switch accounts and verify the new
    account's scope. Repeat at minimum window size and increased display scaling.
+
+
+### Final demonstration checklist
+
+1. On macOS, activate the Python 3.12 virtual environment, start PostgreSQL with
+   `docker compose up -d db`, and run `python -m alembic upgrade head`.
+   Start `python -m uvicorn server.main:app --reload` and run
+   `python -m desktop.main` in another terminal.
+2. Create a class as a professor and join using its code as a student.
+   Check the professor's roster. Leave as the student and verify that the
+   roster refreshes while explicit project membership stays available.
+3. Create a class project, add a member as the owner, and exercise task
+   assignments, deadlines, and status. Check both dashboards and progress views.
+4. Upload as one member and download as another. Edit the project name and
+   deadline, then verify the task and upload remain. Confirm that project
+   deletion is blocked until all shared files are removed.
+5. Remove files, delete as the owner or teaching professor, and verify that
+   the class, students, and enrollments remain. Confirm an ordinary member
+   cannot edit or delete the project or change its membership.

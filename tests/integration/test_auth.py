@@ -43,7 +43,7 @@ def test_registration_persists_argon2id_and_hides_credentials(api, db_connection
     assert stored_hash.startswith("$argon2id$")
     assert PasswordHasher().verify(stored_hash, PASSWORD)
     assert PASSWORD not in stored_hash
-    assert api.get("/users").json() == [student]
+    assert api.get("/users", headers=bearer(sign_in(api).json()["access_token"])).json() == [student]
 
 
 def test_duplicate_registration_preserves_existing_credentials(api, student):
@@ -51,7 +51,7 @@ def test_duplicate_registration_preserves_existing_credentials(api, student):
         **STUDENT, "email": "STUDENT@MINERS.UTEP.EDU", "password": "Different123!",
     })
     assert response.status_code == 409
-    assert api.get("/users").json() == [student]
+    assert api.get("/users", headers=bearer(sign_in(api).json()["access_token"])).json() == [student]
     assert sign_in(api).status_code == 200
 
 
@@ -117,28 +117,29 @@ def test_current_user_and_logout_require_valid_bearer(api, headers):
 
 
 @pytest.mark.parametrize("path", ["/auth/register", "/users"])
-def test_public_user_creation_cannot_assign_professor_role(api, path):
+def test_user_creation_cannot_assign_professor_role(api, path, professor_headers, db_connection):
     payload = STUDENT if path == "/auth/register" else {
         "name": STUDENT["name"], "email": STUDENT["email"],
     }
-    response = api.post(path, json={**payload, "account_role": "Professor"})
+    response = api.post(path, headers=professor_headers if path == "/users" else None,
+                        json={**payload, "account_role": "Professor"})
     assert response.status_code == 422
-    assert api.get("/users").json() == []
+    assert db_connection.scalar(select(User.id).where(User.account_role == "Student")) is None
 
 
-def test_invalid_auth_requests_do_not_echo_passwords(api):
+def test_invalid_auth_requests_do_not_echo_passwords(api, db_connection):
     short_password = "KeepMeSecret"
     invalid_registration = api.post("/auth/register", json={**STUDENT, "password": short_password})
     invalid_login = sign_in(api, password=PASSWORD * 20)
     assert invalid_registration.status_code == invalid_login.status_code == 422
     assert short_password not in invalid_registration.text
     assert PASSWORD not in invalid_login.text
-    assert api.get("/users").json() == []
+    assert db_connection.scalar(select(User.id).where(User.account_role == "Student")) is None
 
 
-def test_legacy_account_requires_trusted_provisioning(api, db_connection):
+def test_legacy_account_requires_trusted_provisioning(api, db_connection, professor_headers):
     email = "legacy@utep.edu"
-    existing = api.post("/users", json={"name": "Legacy User", "email": email})
+    existing = api.post("/users", headers=professor_headers, json={"name": "Legacy User", "email": email})
     assert existing.status_code == 201
     user_id = existing.json()["id"]
     assert db_connection.scalar(select(User.password_hash).where(User.id == user_id)) is None
@@ -163,7 +164,7 @@ def test_trusted_provisioning_can_create_professor(api, db_connection):
     session = sign_in(api, email=email)
     assert session.status_code == 200
     assert api.get("/auth/me", headers=bearer(session.json()["access_token"])).json() == {
-        **api.get("/users").json()[0], "account_role": "Professor",
+        **api.get("/users", headers=bearer(session.json()["access_token"])).json()[0], "account_role": "Professor",
     }
 
 
@@ -181,20 +182,20 @@ def test_utep_registration_normalizes_email(api):
     "student@miners.utep.edu.fake.com",
     "invalid",
 ])
-def test_public_account_creation_requires_university_email(api, path, email):
+def test_account_creation_requires_university_email(api, path, email, professor_headers, db_connection):
     payload = {"name": STUDENT["name"], "email": email}
     if path == "/auth/register":
         payload["password"] = PASSWORD
-    assert api.post(path, json=payload).status_code == 422
-    assert api.get("/users").json() == []
+    assert api.post(path, json=payload, headers=professor_headers if path == "/users" else None).status_code == 422
+    assert db_connection.scalar(select(User.id).where(User.account_role == "Student")) is None
 
 
 @pytest.mark.parametrize("password", ["Test1!", "a" * 127 + "1!", "password!", "password1 "])
-def test_registration_rejects_invalid_passwords(api, password):
+def test_registration_rejects_invalid_passwords(api, password, db_connection):
     response = api.post("/auth/register", json={**STUDENT, "password": password})
     assert response.status_code == 422
     assert password not in response.text
-    assert api.get("/users").json() == []
+    assert db_connection.scalar(select(User.id).where(User.account_role == "Student")) is None
 
 
 @pytest.mark.parametrize("password", ["abcdef1!", "A" * 126 + "1@"])
@@ -227,8 +228,18 @@ def test_existing_credentials_work_without_new_account_policy(api, db_connection
     assert api.get("/auth/me", headers=bearer(response.json()["access_token"])).json()["account_role"] == role
 
 
-def test_development_user_route_does_not_echo_unexpected_password(api):
-    response = api.post("/users", json=STUDENT)
+def test_development_user_route_does_not_echo_unexpected_password(api, professor_headers, db_connection):
+    response = api.post("/users", headers=professor_headers, json=STUDENT)
     assert response.status_code == 422
     assert PASSWORD not in response.text
-    assert api.get("/users").json() == []
+    assert db_connection.scalar(select(User.id).where(User.account_role == "Student")) is None
+
+
+def test_directory_requires_a_session_and_creation_requires_a_professor(api, account_session, professor_headers):
+    payload = {"name": "New Student", "email": "new@utep.edu"}
+    assert api.get("/users").status_code == 401
+    assert api.post("/users", json=payload).status_code == 401
+    _, student_headers = account_session("Directory Student")
+    assert api.get("/users", headers=student_headers).status_code == 200
+    assert api.post("/users", headers=student_headers, json=payload).status_code == 403
+    assert api.post("/users", headers=professor_headers, json=payload).status_code == 201

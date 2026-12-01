@@ -21,6 +21,26 @@ class ProjectCreate(BaseModel):
         return value
 
 
+class ProjectUpdate(ProjectCreate):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str = Field(default="", max_length=500)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value):
+        if value is None:
+            raise ValueError("Project name cannot be empty")
+        return ProjectCreate.validate_name(value)
+
+    @model_validator(mode="after")
+    def require_changes(self):
+        if not self.model_fields_set:
+            raise ValueError("Provide at least one project field")
+        return self
+
+
 class ProjectCourseRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

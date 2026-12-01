@@ -61,7 +61,7 @@ def test_professor_dashboard_counts_metadata_and_workspace(qt_widget):
     assert window.pages.currentWidget() is window.page_by_name["Project Workspace"]
     assert window.current_project == projects[0]
     tabs = window.project_workspace.tabs
-    assert [tabs.tabText(index) for index in range(4)] == ["Overview", "Tasks", "Files", "Team"]
+    assert [tabs.tabText(index) for index in range(tabs.count())] == ["Overview", "Tasks", "Files", "Team"]
 
     projects.append(dict(projects[0], id=14, name="New Survey"))
     window.navigate("Dashboard")
