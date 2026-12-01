@@ -6,14 +6,14 @@ from pathlib import Path
 import httpx
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Qt, Signal, Slot
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFileDialog, QGridLayout, QHeaderView, QTableWidget,
+    QAbstractItemView, QFileDialog, QGridLayout, QHeaderView, QScrollArea, QTableWidget,
     QTableWidgetItem, QWidget,
 )
 
 from desktop.task_status import format_timestamp
 from desktop.ui import tokens
 from desktop.ui.components import FeedbackLabel, PageHeader, button, text_label
-from desktop.ui.layouts import confirm_removal, vertical_layout
+from desktop.ui.layouts import confirm_removal, scroll_content, vertical_layout
 
 
 FILE_ERRORS = (httpx.HTTPError, OSError, ValueError)
@@ -78,7 +78,9 @@ class FilesTab(QWidget):
         self.project_id = None
         self.generation = 0
         self.busy = False
-        layout = vertical_layout(self, margin=tokens.LG, spacing=tokens.MD)
+        area = QScrollArea()
+        vertical_layout(self, margin=0, spacing=0).addWidget(area)
+        layout = vertical_layout(scroll_content(area), margin=tokens.LG, spacing=tokens.MD)
 
         layout.addWidget(PageHeader("Project Files", level="section"))
         self.project_label = text_label("No project selected", "muted")
@@ -100,6 +102,7 @@ class FilesTab(QWidget):
 
         self.file_table = QTableWidget(0, 5)
         self.file_table.setAccessibleName("Shared Project Files")
+        self.file_table.setMinimumHeight(tokens.ROW * 3)
         self.file_table.setAlternatingRowColors(True)
         self.file_table.setShowGrid(False)
         self.file_table.verticalHeader().setVisible(False)

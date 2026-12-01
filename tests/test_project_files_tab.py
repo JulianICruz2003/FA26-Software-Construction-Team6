@@ -132,3 +132,29 @@ def test_clearing_project_discards_pending_file_list(qt_widget):
     assert tab.project_label.text() == "No project selected"
     assert not tab.download_button.isEnabled()
     assert not tab.refresh_button.isEnabled()
+
+
+def test_file_table_remains_usable_at_minimum_window_size(qt_widget):
+    from PySide6.QtWidgets import QScrollArea
+
+    from desktop.app_window import MainWindow
+    from desktop.ui import tokens
+
+    api = Mock()
+    api.get_classes.return_value = []
+    api.get_projects.return_value = []
+    api.get_tasks.return_value = []
+    api.get_team_members.return_value = []
+    api.get_project_files.return_value = [record(1, 1, "Notes.txt", "Sam North")]
+    window = qt_widget(MainWindow, api, {"id": 4, "account_role": "Student"})
+    window.resize(*tokens.WINDOW_MINIMUM)
+    window.show_project_workspace({"id": 1, "name": "Field Survey"})
+    workspace = window.project_workspace
+    tab = workspace.files_tab
+    workspace.tabs.setCurrentWidget(tab)
+    window.show()
+    drain_worker()
+    assert window.size().toTuple() == tokens.WINDOW_MINIMUM
+    assert tab.file_table.viewport().height() > 0
+    assert tab.findChild(QScrollArea).verticalScrollBar().maximum() > 0
+    assert tab.file_table.item(0, 0).text() == "Notes.txt"
