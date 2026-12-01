@@ -70,7 +70,7 @@ class MainWindow(QMainWindow):
             self.add_page("Dashboard", dashboard)
             for name, page in dashboard.feature_pages().items():
                 self.add_page(name, page)
-            self.add_project_pages()
+            self.add_project_pages(student=role == "Student")
             self.add_page("Settings", self.build_settings())
             self.page_by_name["My Classes"].add_action(
                 "Join Class" if role == "Student" else "Create Class",
@@ -82,9 +82,7 @@ class MainWindow(QMainWindow):
                     "Dashboard", "My Classes", "My Projects", "My Tasks",
                     "Project Workspace", "Settings",
                 )
-                self.page_by_name["My Projects"].add_action(
-                    "Browse Shared Projects", lambda: self.navigate("Shared Projects")
-                )
+                dashboard.project_opened.connect(self.show_project_workspace)
                 self.page_by_name["My Tasks"].add_action(
                     "Open Project Tasks", self.show_project_tasks
                 )
@@ -134,24 +132,28 @@ class MainWindow(QMainWindow):
             "Shared Projects": "Project Workspace",
         }.get(name, name)
         self.navigation_buttons[sidebar_name].setChecked(True)
-        if name == "Shared Projects" and not page.has_loaded:
+        if name in ("My Projects", "Shared Projects"):
             page.load_projects()
-        if name == "My Classes" and isinstance( page, (MyClassesPage, StudentClassesPage) ):
+        if name == "My Classes" and isinstance(page, (MyClassesPage, StudentClassesPage)):
             page.load_classes()
 
-    def add_project_pages(self):
+        if name == "Dashboard" and isinstance(page, StudentDashboard):
+            page.refresh()
+
+    def add_project_pages(self, *, student):
         self.project_workspace = ProjectWorkspacePage(self.api_client)
         workspace = QWidget()
         layout = vertical_layout(workspace, spacing=tokens.SM)
-        browse = button("Browse Shared Projects", "text")
-        browse.clicked.connect(lambda: self.navigate("Shared Projects"))
+        self.project_browser = "My Projects" if student else "Shared Projects"
+        browse = button("Browse Projects", "text")
+        browse.clicked.connect(lambda: self.navigate(self.project_browser))
         layout.addWidget(browse, alignment=Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.project_workspace)
         self.add_page("Project Workspace", workspace)
 
-        projects = ProjectsPage(self.api_client, load_on_init=False)
-        projects.project_opened.connect(self.show_project_workspace)
-        self.add_page("Shared Projects", projects)
+        if not student:
+            self.add_page("Shared Projects", ProjectsPage(self.api_client, load_on_init=False))
+        self.page_by_name[self.project_browser].project_opened.connect(self.show_project_workspace)
 
     def show_project_workspace(self, project):
         if project != self.current_project:
@@ -161,7 +163,7 @@ class MainWindow(QMainWindow):
 
     def show_project_tasks(self):
         if self.current_project is None:
-            self.navigate("Shared Projects")
+            self.navigate(self.project_browser)
             return
         self.navigate("Project Workspace")
         self.project_workspace.tabs.setCurrentWidget(self.project_workspace.tasks_tab)
@@ -177,10 +179,9 @@ class MainWindow(QMainWindow):
 
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.navigate("My Classes")
-
-            self.page_by_name["My Classes"].status.setText(
-                f"Successfully joined {dialog.joined_course['course_name']}."
-            )
+            feedback = self.page_by_name["My Classes"].join_status
+            feedback.set_feedback(f"Successfully joined {dialog.joined_course['course_name']}.", "success")
+            feedback.show()
 
     def build_settings(self):
         page = FeaturePage("Settings", "Check the connection to the API and database.")

@@ -6,12 +6,15 @@ from sqlalchemy.orm import Session
 
 from server.database import get_session
 from server.models import Project, User, ProjectMembership, Task
+from server.project_access import OWNER_ROLE, require_project
+
 from server.schemas import TeamMemberCreate, TeamMemberRead
 
 
 router = APIRouter(
     prefix="/projects/{project_id}/members",
-    tags=["Teams"]
+    tags=["Teams"],
+    dependencies=[Depends(require_project)]
 )
 
 
@@ -31,9 +34,6 @@ def list_members(
     project_id: int,
     db: Session = Depends(get_session)
 ):
-    if db.get(Project, project_id) is None:
-        raise HTTPException(404, "Project not found")
-
     statement = (
         select(ProjectMembership, User)
         .join(User, ProjectMembership.user_id == User.id)
@@ -59,9 +59,6 @@ def add_member(
     data: TeamMemberCreate,
     db: Session = Depends(get_session)
 ):
-    if db.get(Project, project_id) is None:
-        raise HTTPException(404, "Project not found")
-
     user = db.get(User, data.user_id)
 
     if user is None:
@@ -118,5 +115,8 @@ def remove_member(
         )
         .values(assignee_id=None)
     )
+    if membership.project_role == OWNER_ROLE:
+        raise HTTPException(409, "The project creator cannot be removed.")
+
     db.delete(membership)
     db.commit()
