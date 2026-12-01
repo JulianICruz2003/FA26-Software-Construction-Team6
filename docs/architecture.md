@@ -41,8 +41,8 @@ Widgets call the [HTTPX API client](../desktop/services/api_client.py) synchrono
 | GET | `/projects` | Lists all projects, newest ID first. |
 | POST | `/projects` | Creates a project from its name, description, deadline, and team name. Returns 201. Description defaults to an empty string. Deadline and team name are optional. |
 | GET | `/projects/{project_id}/tasks` | Lists tasks for the project. |
-| POST | `/projects/{project_id}/tasks` | Creates a pending task from its title. Returns 201. |
-| PATCH | `/projects/{project_id}/tasks/{task_id}` | Sets `is_complete` to true or false. The task must belong to the project in the path. |
+| POST | `/projects/{project_id}/tasks` | Creates a task from its title with an optional status (defaults to `To Do`), due date, and student assignee. Returns 201. |
+| PATCH | `/projects/{project_id}/tasks/{task_id}` | Updates any of the title, `status` (`To Do`, `In Progress`, `Completed`), due date, or assignee. `is_complete` is still accepted and kept in step with `status`. The task must belong to the project in the path. |
 | GET | `/users` | Lists development user records, including email and account role. |
 | POST | `/users` | Creates a passwordless development Student. Returns 201, or 409 for a duplicate normalized email. |
 | GET | `/projects/{project_id}/members` | Lists memberships joined to user details. |
@@ -62,7 +62,7 @@ FastAPI returns 422 for request validation errors. Project-scoped handlers retur
 | Model / table | Fields and constraints |
 | --- | --- |
 | `Project` / `projects` | Required `name` (120 characters) and `description` (500). Optional `deadline` (date) and `team_name` (120). `created_at` is a timezone-aware timestamp defaulted by PostgreSQL. |
-| `Task` / `tasks` | Indexed `project_id` foreign key, required `title` (200), and `is_complete` (boolean, defaults to false). Deleting a project cascades to its tasks. |
+| `Task` / `tasks` | Indexed `project_id` foreign key, required `title` (200), optional `due_date` and `assignee_id`, `status` (`To Do`, `In Progress`, or `Completed`, defaults to `To Do`), `is_complete` (true only when completed), and `assigned_at` / `completed_at` timestamps recorded by the server. Deleting a project cascades to its tasks. |
 | `User` / `users` | Required `name` (120), unique `email` (255), and `account_role` (20). Public creation assigns `Student`. Trusted provisioning can assign `Professor`. A nullable `password_hash` stores the Argon2id hash when credentials are established. |
 | `ProjectMembership` / `project_memberships` | `project_id` and `user_id` foreign keys with a unique constraint on the pair. The API accepts `Member`, `Team Lead`, or `Reviewer` for `project_role` (30). Deleting either parent cascades to its memberships. |
 | `AuthSession` / `auth_sessions` | SHA-256 `token_digest` (64 characters), indexed `user_id` foreign key, and timezone-aware `expires_at`. Deleting a user cascades to the user's sessions. |

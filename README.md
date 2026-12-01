@@ -6,6 +6,8 @@ Miner Project Hub is designed as **installable desktop software**, not a website
 
 > **Current status (November 2026): Local development prototype.** The desktop app has Projects, Tasks, Team, Overview, and Files interfaces. Project listing/creation, task listing/creation/completion, user record creation/listing, and project membership listing/creation/removal are connected to FastAPI and PostgreSQL. **Files currently list local selections only; they are not uploaded or synchronized.** The desktop app supports Student registration and sign-in to Student and Professor dashboards. Project authorization and course and review workflows are planned. Keep this prototype local and use development data.
 
+
+
 ## Tech stack
 
 | Component | Technology | Purpose |

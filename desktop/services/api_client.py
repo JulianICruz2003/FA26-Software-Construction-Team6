@@ -136,22 +136,31 @@ class ApiClient:
             response.raise_for_status()
             return response.json()
 
-    def create_task(self, project_id, title):
+    def create_task(self, project_id, title, *, due_date=None, assignee_id=None):
         with httpx.Client(timeout=5.0) as client:
             response = client.post(
                 f"{self.base_url}/projects/{project_id}/tasks",
                 headers=self._auth_headers(),
-                json={"title": title}
+                json={
+                    "title": title,
+                    "due_date": due_date,
+                    "assignee_id": assignee_id,
+                }
             )
             response.raise_for_status()
             return response.json()
 
-    def update_task(self, project_id, task_id, is_complete):
+    def update_task(self, project_id, task_id, is_complete=None, *, status=None, **changes):
+        payload = dict(changes)
+        if is_complete is not None:
+            payload["is_complete"] = is_complete
+        if status is not None:
+            payload["status"] = status
         with httpx.Client(timeout=5.0) as client:
             response = client.patch(
                 f"{self.base_url}/projects/{project_id}/tasks/{task_id}",
                 headers=self._auth_headers(),
-                json={"is_complete": is_complete}
+                json=payload
             )
             response.raise_for_status()
             return response.json()

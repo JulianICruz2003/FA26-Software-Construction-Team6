@@ -85,6 +85,7 @@ QProgressBar {
     border-radius: ${radius}px; text-align: center;
 }
 QProgressBar::chunk { background: $accent; border-radius: ${radius}px; }
+QProgressBar[uiProgress="complete"]::chunk { background: $success; }
 QFrame[uiSurface="card"][uiSelected="true"] { background: $info_bg; border-color: $focus; }
 QLabel[uiValidation="success"] { color: $success; }
 QLabel[uiValidation="error"] { color: $error; }
