@@ -1,6 +1,8 @@
+from collections import Counter
+
 import httpx
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
@@ -9,10 +11,12 @@ from PySide6.QtWidgets import (
 )
 
 from desktop.pages.dashboard import FeaturePage
-from desktop.ui.components import text_label
+from desktop.pages.projects import projects_for_classes
+from desktop.ui.components import FeedbackLabel, button, text_label
 
 
 class MyClassesPage(FeaturePage):
+    projects_requested = Signal(int)
 
     def __init__(self, api_client):
         super().__init__(
@@ -24,12 +28,13 @@ class MyClassesPage(FeaturePage):
 
         # Classes table
         self.table = QTableWidget()
-        self.table.setColumnCount(3)
+        self.table.setColumnCount(4)
 
         self.table.setHorizontalHeaderLabels([
             "Course Name",
             "CRN",
-            "Semester"
+            "Semester",
+            "Projects",
         ])
 
         # Prevent direct editing
@@ -64,11 +69,21 @@ class MyClassesPage(FeaturePage):
             2, QHeaderView.ResizeMode.ResizeToContents
         )
 
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+
         # Add the table to the page
         self.layout_box.insertWidget(2, self.table, 1)
         self.layout_box.setStretch(
             self.layout_box.count() - 1, 0
         )
+
+        self.project_feedback = FeedbackLabel()
+        self.project_feedback.hide()
+        self.view_projects = button("View Selected Class Projects", "secondary")
+        self.view_projects.setEnabled(False)
+        self.view_projects.clicked.connect(self.open_class_projects)
+        self.layout_box.insertWidget(3, self.project_feedback)
+        self.layout_box.insertWidget(4, self.view_projects, alignment=Qt.AlignmentFlag.AlignLeft)
 
         # Student roster heading
         self.roster_heading = text_label("Student Roster", "section")
@@ -130,17 +145,29 @@ class MyClassesPage(FeaturePage):
     def load_classes(self):
         # Remove previously displayed records
         self.table.setRowCount(0)
+        self.project_feedback.hide()
 
         try:
             classes = self.api_client.get_classes()
 
-        except httpx.HTTPError:
+        except (httpx.HTTPError, ValueError):
             self.status.setText("Unable to retrieve classes.")
             return
 
         if not classes:
             self.status.setText("You have not created any classes yet.")
             return
+
+        try:
+            counts = Counter(
+                project["class_id"] for project in projects_for_classes(self.api_client, classes)
+            )
+        except (httpx.HTTPError, ValueError):
+            counts = None
+            self.project_feedback.set_feedback(
+                "Could not load project counts. Reopen My Classes to retry.", "error"
+            )
+            self.project_feedback.show()
 
         self.table.setRowCount(len(classes))
 
@@ -164,28 +191,30 @@ class MyClassesPage(FeaturePage):
                 row, 2, QTableWidgetItem(course["semester"])
             )
 
+            count = str(counts[course["id"]]) if counts is not None else "—"
+            self.table.setItem(row, 3, QTableWidgetItem(count))
+
         self.status.setText(
             f"Classes taught: {len(classes)}"
         )
+
+    def selected_class(self):
+        rows = self.table.selectionModel().selectedRows()
+        return self.table.item(rows[0].row(), 0) if rows else None
+
+    def open_class_projects(self):
+        class_item = self.selected_class()
+        if class_item is not None:
+            self.projects_requested.emit(class_item.data(Qt.ItemDataRole.UserRole))
 
     def load_roster(self):
         # Clear the previously displayed roster
         self.roster_table.setRowCount(0)
 
-        selected_rows = self.table.selectionModel().selectedRows()
-
-        if not selected_rows:
-            self.roster_status.setText(
-                "Select a class to view its roster."
-            )
-            return
-
-        row = selected_rows[0].row()
-
-        # Retrieve the selected class information
-        class_item = self.table.item(row, 0)
-
+        class_item = self.selected_class()
+        self.view_projects.setEnabled(class_item is not None)
         if class_item is None:
+            self.roster_status.setText("Select a class to view its roster.")
             return
 
         class_id = class_item.data(Qt.ItemDataRole.UserRole)
@@ -194,7 +223,7 @@ class MyClassesPage(FeaturePage):
         try:
             students = self.api_client.get_class_roster(class_id)
 
-        except httpx.HTTPError:
+        except (httpx.HTTPError, ValueError):
             self.roster_status.setText(
                 "Unable to retrieve student roster."
             )
