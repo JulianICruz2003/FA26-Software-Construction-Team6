@@ -160,7 +160,7 @@ class ApiClient:
             response = client.patch(
                 f"{self.base_url}/projects/{project_id}/tasks/{task_id}",
                 headers=self._auth_headers(),
-                json={"is_complete": is_complete}
+                json=payload
             )
             response.raise_for_status()
             return response.json()
