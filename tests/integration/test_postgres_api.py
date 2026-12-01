@@ -83,8 +83,9 @@ def test_tasks_are_project_scoped_and_completion_is_reversible(api):
     task = created(api, tasks, title="  Review findings  ")
     assert task == {
         "id": task["id"], "project_id": project["id"],
-        "title": "Review findings", "is_complete": False,
+        "title": "Review findings", "status": "To Do", "is_complete": False,
         "due_date": None, "assignee_id": None, "assignee_name": None,
+        "assigned_at": None, "completed_at": None,
     }
     assert api.get(tasks).json() == [task]
     assert api.get(other_tasks).json() == []
@@ -96,7 +97,13 @@ def test_tasks_are_project_scoped_and_completion_is_reversible(api):
     for completed in (True, False):
         response = api.patch(f"{tasks}/{task['id']}", json={"is_complete": completed})
         assert response.status_code == 200
-        expected = {**task, "is_complete": completed}
+        expected = {
+            **task,
+            "status": "Completed" if completed else "To Do",
+            "is_complete": completed,
+            "completed_at": response.json()["completed_at"],
+        }
+        assert (expected["completed_at"] is not None) == completed
         assert response.json() == expected
         assert api.get(tasks).json() == [expected]
 
@@ -121,11 +128,15 @@ def test_task_due_dates_and_student_assignments_can_be_created_and_updated(api):
         "id": task["id"],
         "project_id": project["id"],
         "title": "Prepare map",
+        "status": "To Do",
         "is_complete": False,
         "due_date": "2027-01-31",
         "assignee_id": student["id"],
         "assignee_name": "Alex Student",
+        "assigned_at": task["assigned_at"],
+        "completed_at": None,
     }
+    assert task["assigned_at"] is not None
 
     updated = api.patch(
         f"{tasks}/{task['id']}",
@@ -145,6 +156,7 @@ def test_task_due_dates_and_student_assignments_can_be_created_and_updated(api):
     assert cleared.status_code == 200
     assert cleared.json() == {
         **task,
+        "title": "Review map",
         "due_date": None,
     }
 
@@ -153,6 +165,81 @@ def test_task_due_dates_and_student_assignments_can_be_created_and_updated(api):
     unassigned = api.get(tasks).json()[0]
     assert unassigned["assignee_id"] is None
     assert unassigned["assignee_name"] is None
+    assert unassigned["assigned_at"] is None
+
+
+def test_task_status_workflow_records_assignment_and_completion_times(api):
+    project = created(api, "/projects", name="Field survey")
+    alex = created(api, "/users", name="Alex Student", email="alex@utep.edu")
+    sam = created(api, "/users", name="Sam Student", email="sam@utep.edu")
+    members = f"/projects/{project['id']}/members"
+    created(api, members, user_id=alex["id"])
+    created(api, members, user_id=sam["id"])
+    tasks = f"/projects/{project['id']}/tasks"
+
+    task = created(api, tasks, title="Collect samples")
+    assert task["status"] == "To Do"
+    assert task["assigned_at"] is None
+    assert task["completed_at"] is None
+
+    def patch(**changes):
+        response = api.patch(f"{tasks}/{task['id']}", json=changes)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assigned = patch(assignee_id=alex["id"])
+    assert assigned["assigned_at"] is not None
+
+    # Editing other fields keeps the original assignment time.
+    renamed = patch(title="Collect soil samples", assignee_id=alex["id"])
+    assert renamed["assigned_at"] == assigned["assigned_at"]
+
+    reassigned = patch(assignee_id=sam["id"])
+    assert reassigned["assigned_at"] >= assigned["assigned_at"]
+    assert reassigned["assignee_name"] == "Sam Student"
+
+    started = patch(status="In Progress")
+    assert started["status"] == "In Progress"
+    assert started["is_complete"] is False
+    assert started["completed_at"] is None
+
+    finished = patch(status="Completed")
+    assert finished["status"] == "Completed"
+    assert finished["is_complete"] is True
+    assert finished["completed_at"] is not None
+
+    # Saving a completed task again keeps its completion time.
+    resaved = patch(status="Completed", title="Collect all soil samples")
+    assert resaved["completed_at"] == finished["completed_at"]
+
+    reopened = patch(status="In Progress")
+    assert reopened["is_complete"] is False
+    assert reopened["completed_at"] is None
+
+    unassigned = patch(assignee_id=None)
+    assert unassigned["assigned_at"] is None
+
+    done_now = created(api, tasks, title="Label jars", status="Completed", assignee_id=alex["id"])
+    assert done_now["is_complete"] is True
+    assert done_now["completed_at"] is not None
+    assert done_now["assigned_at"] is not None
+
+    assert [item["status"] for item in api.get(tasks).json()] == [
+        "In Progress", "Completed"
+    ]
+
+
+def test_task_status_rejects_unknown_or_conflicting_values(api):
+    project = created(api, "/projects", name="Field survey")
+    tasks = f"/projects/{project['id']}/tasks"
+    task = created(api, tasks, title="Collect samples")
+    url = f"{tasks}/{task['id']}"
+    assert api.post(tasks, json={"title": "Bad", "status": "Done"}).status_code == 422
+    assert api.patch(url, json={"status": "Blocked"}).status_code == 422
+    assert api.patch(url, json={"status": None}).status_code == 422
+    assert api.patch(
+        url, json={"status": "Completed", "is_complete": False}
+    ).status_code == 422
 
 
 def test_task_assignee_must_be_a_project_student(api):

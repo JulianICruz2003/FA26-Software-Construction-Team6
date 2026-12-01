@@ -31,8 +31,12 @@ class ProjectRead(BaseModel):
     team_name: str | None
 
 
+TaskStatus = Literal["To Do", "In Progress", "Completed"]
+
+
 class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
+    status: TaskStatus = "To Do"
     due_date: date | None = None
     assignee_id: int | None = Field(default=None, gt=0)
 
@@ -49,14 +53,18 @@ class TaskRead(BaseModel):
     id: int
     project_id: int
     title: str
+    status: TaskStatus
     is_complete: bool
     due_date: date | None
     assignee_id: int | None
     assignee_name: str | None
+    assigned_at: datetime | None
+    completed_at: datetime | None
 
 
 class TaskUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
+    status: TaskStatus | None = None
     is_complete: bool | None = None
     due_date: date | None = None
     assignee_id: int | None = Field(default=None, gt=0)
@@ -66,6 +74,13 @@ class TaskUpdate(BaseModel):
     def validate_completion(cls, value):
         if value is None:
             raise ValueError("Completion status cannot be empty")
+        return value
+
+    @field_validator("status")
+    @classmethod
+    def validate_status(cls, value):
+        if value is None:
+            raise ValueError("Task status cannot be empty")
         return value
 
     @field_validator("title")
@@ -82,6 +97,12 @@ class TaskUpdate(BaseModel):
     def require_update_field(self):
         if not self.model_fields_set:
             raise ValueError("At least one task field must be provided")
+        if (
+            self.status is not None
+            and self.is_complete is not None
+            and self.is_complete != (self.status == "Completed")
+        ):
+            raise ValueError("Task status and completion flag disagree")
         return self
 
 

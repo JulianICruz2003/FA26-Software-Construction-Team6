@@ -7,12 +7,14 @@ from PySide6.QtWidgets import (
     QDateEdit,
     QDialog,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QMessageBox,
     QWidget,
 )
 
 from desktop.ui.layouts import dialog_buttons, dialog_form
+from desktop.task_status import TASK_STATUSES, format_timestamp, task_status
 
 
 class TaskDialog(QDialog):
@@ -28,6 +30,14 @@ class TaskDialog(QDialog):
         if task:
             self.title_input.setText(task["title"])
         form.addRow("&Task name:", self.title_input)
+
+        self.status = QComboBox()
+        self.status.setAccessibleName("Task status")
+        for status in TASK_STATUSES:
+            self.status.addItem(status, status)
+        if task:
+            self.status.setCurrentIndex(self.status.findData(task_status(task)))
+        form.addRow("St&atus:", self.status)
 
         due_date_row = QWidget()
         due_date_layout = QHBoxLayout(due_date_row)
@@ -62,6 +72,10 @@ class TaskDialog(QDialog):
                 self.assignee.setCurrentIndex(assigned_index)
         form.addRow("&Student:", self.assignee)
 
+        if task:
+            form.addRow("Assigned:", QLabel(format_timestamp(task.get("assigned_at"))))
+            form.addRow("Completed:", QLabel(format_timestamp(task.get("completed_at"))))
+
         buttons = dialog_buttons()
         layout.addWidget(buttons)
         buttons.accepted.connect(self.validate_and_accept)
@@ -76,6 +90,7 @@ class TaskDialog(QDialog):
     def get_data(self):
         return {
             "title": self.title_input.text().strip(),
+            "status": self.status.currentData(),
             "due_date": (
                 self.due_date.date().toString("yyyy-MM-dd")
                 if self.has_due_date.isChecked()

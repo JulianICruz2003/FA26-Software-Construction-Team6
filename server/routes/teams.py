@@ -116,7 +116,7 @@ def remove_member(
             Task.project_id == project_id,
             Task.assignee_id == membership.user_id,
         )
-        .values(assignee_id=None)
+        .values(assignee_id=None, assigned_at=None)
     )
     db.delete(membership)
     db.commit()

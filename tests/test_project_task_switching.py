@@ -23,7 +23,8 @@ def test_failed_project_switch_clears_tasks_and_retry_loads_current_project(
         [{"id": 10, "title": "First project task", "is_complete": False}],
         load_error,
         [{"id": 20, "title": "Second project task", "is_complete": False}],
-        [{"id": 20, "title": "Second project task", "is_complete": True}],
+        [{"id": 20, "title": "Second project task", "status": "In Progress",
+          "is_complete": False}],
     ]
     workspace = qt_widget(ProjectWorkspacePage, api_client)
     tasks = workspace.tasks_tab
@@ -57,28 +58,47 @@ def test_failed_project_switch_clears_tasks_and_retry_loads_current_project(
 
     tasks.task_table.selectRow(0)
     tasks.complete_button.click()
-    api_client.update_task.assert_called_once_with(2, 20, True)
-    assert tasks.task_table.item(0, 1).text() == "Complete"
+    api_client.update_task.assert_called_once_with(2, 20, status="In Progress")
+    assert tasks.task_table.item(0, 1).text() == "In Progress"
 
 
-def test_completed_task_can_be_marked_incomplete(qt_widget):
+def test_status_button_moves_tasks_through_the_workflow(qt_widget):
     api_client = Mock()
     api_client.get_team_members.return_value = []
+    in_progress = {
+        "id": 31, "title": "Review report", "status": "In Progress",
+        "is_complete": False, "assigned_at": None, "completed_at": None,
+    }
+    completed = {
+        **in_progress, "status": "Completed", "is_complete": True,
+        "completed_at": "2026-11-30T20:15:00+00:00",
+    }
     api_client.get_tasks.side_effect = [
-        [{"id": 31, "title": "Review report", "is_complete": True}],
-        [{"id": 31, "title": "Review report", "is_complete": False}],
+        [in_progress],
+        [completed],
+        [{**in_progress, "status": "To Do"}],
     ]
     workspace = qt_widget(ProjectWorkspacePage, api_client)
     workspace.display_project({"id": 3, "name": "Survey"})
     tasks = workspace.tasks_tab
 
     tasks.task_table.selectRow(0)
-    assert tasks.complete_button.text() == "Mark Incomplete"
-    tasks.complete_button.click()
-
-    api_client.update_task.assert_called_once_with(3, 31, False)
-    assert tasks.task_table.item(0, 1).text() == "Pending"
     assert tasks.complete_button.text() == "Mark Complete"
+    assert tasks.task_table.item(0, 5).text() == "—"
+    tasks.complete_button.click()
+    api_client.update_task.assert_called_with(3, 31, status="Completed")
+    assert tasks.task_table.item(0, 1).text() == "Completed"
+    assert tasks.task_table.item(0, 5).text() != "—"
+    assert workspace.overview.task_status.text() == "1 of 1 tasks complete (100%)"
+
+    tasks.task_table.selectRow(0)
+    assert tasks.complete_button.text() == "Reopen Task"
+    tasks.complete_button.click()
+    api_client.update_task.assert_called_with(3, 31, status="To Do")
+    assert tasks.task_table.item(0, 1).text() == "To Do"
+
+    tasks.task_table.selectRow(0)
+    assert tasks.complete_button.text() == "Start Task"
 
 
 def test_tasks_can_be_added_and_edited_with_due_dates(qt_widget, monkeypatch):
@@ -123,6 +143,7 @@ def test_tasks_can_be_added_and_edited_with_due_dates(qt_widget, monkeypatch):
         "get_data",
         lambda self: {
             "title": "Review report",
+            "status": "In Progress",
             "due_date": "2027-03-01",
             "assignee_id": 7,
         },
@@ -133,6 +154,7 @@ def test_tasks_can_be_added_and_edited_with_due_dates(qt_widget, monkeypatch):
         2,
         20,
         title="Review report",
+        status="In Progress",
         due_date="2027-03-01",
         assignee_id=7,
     )

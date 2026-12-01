@@ -76,17 +76,20 @@ def test_task_filters_combine_student_and_status_and_keep_project_progress(qt_wi
     ]
     api.get_tasks.return_value = [
         {
-            "id": 1, "title": "Completed by Alex", "is_complete": True,
+            "id": 1, "title": "Completed by Alex", "status": "Completed",
+            "is_complete": True,
             "assignee_id": 7, "assignee_name": "Alex Student",
             "due_date": "2027-01-31",
         },
         {
-            "id": 2, "title": "Pending for Alex", "is_complete": False,
+            "id": 2, "title": "Pending for Alex", "status": "To Do",
+            "is_complete": False,
             "assignee_id": 7, "assignee_name": "Alex Student",
             "due_date": None,
         },
         {
-            "id": 3, "title": "Pending for Sam", "is_complete": False,
+            "id": 3, "title": "Pending for Sam", "status": "In Progress",
+            "is_complete": False,
             "assignee_id": 8, "assignee_name": "Sam Student",
             "due_date": None,
         },
@@ -100,9 +103,15 @@ def test_task_filters_combine_student_and_status_and_keep_project_progress(qt_wi
     assert workspace.overview.progress.property("uiProgress") == "incomplete"
 
     tasks.student_filter.setCurrentIndex(tasks.student_filter.findData(7))
-    tasks.status_filter.setCurrentIndex(tasks.status_filter.findData("pending"))
+    tasks.status_filter.setCurrentIndex(tasks.status_filter.findData("To Do"))
     assert [tasks.task_table.isRowHidden(row) for row in range(3)] == [
         True, False, True
+    ]
+
+    tasks.student_filter.setCurrentIndex(tasks.student_filter.findData(None))
+    tasks.status_filter.setCurrentIndex(tasks.status_filter.findData("In Progress"))
+    assert [tasks.task_table.isRowHidden(row) for row in range(3)] == [
+        True, True, False
     ]
     assert workspace.overview.task_status.text() == "1 of 3 tasks complete (33%)"
 
@@ -110,8 +119,11 @@ def test_task_filters_combine_student_and_status_and_keep_project_progress(qt_wi
 def test_task_dialog_edits_and_clears_due_date_and_student(qt_widget):
     task = {
         "title": "Review report",
+        "status": "In Progress",
         "due_date": "2027-01-31",
         "assignee_id": 7,
+        "assigned_at": "2026-11-30T18:00:00+00:00",
+        "completed_at": None,
     }
     dialog = qt_widget(
         TaskDialog,
@@ -126,12 +138,15 @@ def test_task_dialog_edits_and_clears_due_date_and_student(qt_widget):
     assert dialog.has_due_date.isChecked()
     assert dialog.due_date.date().toString("yyyy-MM-dd") == "2027-01-31"
     assert dialog.assignee.currentData() == 7
+    assert dialog.status.currentData() == "In Progress"
 
+    dialog.status.setCurrentIndex(dialog.status.findData("Completed"))
     dialog.due_date.setDate(dialog.due_date.date().addDays(1))
     dialog.has_due_date.setChecked(False)
     dialog.assignee.setCurrentIndex(0)
     assert dialog.get_data() == {
         "title": "Review report",
+        "status": "Completed",
         "due_date": None,
         "assignee_id": None,
     }

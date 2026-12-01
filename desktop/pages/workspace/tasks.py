@@ -22,6 +22,13 @@ from desktop.ui import tokens
 from desktop.ui.components import FeedbackLabel, PageHeader, StatusBadge, button, text_label
 from desktop.ui.layouts import vertical_layout
 from desktop.dialogs.task_dialog import TaskDialog
+from desktop.task_status import (
+    NEXT_STATUS,
+    STATUS_TONES,
+    TASK_STATUSES,
+    format_timestamp,
+    task_status,
+)
 
 
 class TasksTab(QWidget):
@@ -84,8 +91,8 @@ class TasksTab(QWidget):
         self.status_filter = QComboBox()
         self.status_filter.setAccessibleName("Filter tasks by status")
         self.status_filter.addItem("All statuses", "all")
-        self.status_filter.addItem("Pending", "pending")
-        self.status_filter.addItem("Complete", "complete")
+        for status in TASK_STATUSES:
+            self.status_filter.addItem(status, status)
         filter_toolbar.addWidget(self.status_filter, 1)
         layout.addLayout(filter_toolbar)
 
@@ -96,12 +103,14 @@ class TasksTab(QWidget):
         self.task_table.setShowGrid(False)
         self.task_table.verticalHeader().setVisible(False)
         self.task_table.verticalHeader().setDefaultSectionSize(tokens.ROW)
-        self.task_table.setColumnCount(4)
+        self.task_table.setColumnCount(6)
         self.task_table.setHorizontalHeaderLabels([
             "Task Name",
             "Status",
             "Due Date",
             "Student",
+            "Assigned",
+            "Completed",
         ])
 
         self.task_table.horizontalHeader().setSectionResizeMode(
@@ -114,9 +123,10 @@ class TasksTab(QWidget):
         self.task_table.horizontalHeader().setSectionResizeMode(
             2, QHeaderView.ResizeMode.ResizeToContents
         )
-        self.task_table.horizontalHeader().setSectionResizeMode(
-            3, QHeaderView.ResizeMode.ResizeToContents
-        )
+        for column in range(3, 6):
+            self.task_table.horizontalHeader().setSectionResizeMode(
+                column, QHeaderView.ResizeMode.ResizeToContents
+            )
 
         self.task_table.setSelectionBehavior(
             QAbstractItemView.SelectionBehavior.SelectRows
@@ -128,8 +138,9 @@ class TasksTab(QWidget):
 
         layout.addWidget(self.task_table)
 
-        # Toggle the selected task's completion status
-        self.complete_button = button("Mark Complete", "secondary")
+        # Move the selected task to its next status
+        self.complete_button = button("Start Task", "secondary")
+        self.complete_button.setAccessibleName("Change selected task status")
         layout.addWidget(self.complete_button)
         self.edit_button = button("Edit Selected Task", "secondary")
         layout.addWidget(self.edit_button)
@@ -150,7 +161,7 @@ class TasksTab(QWidget):
         # Connect signals
         self.add_button.clicked.connect(self.add_task)
         self.task_input.returnPressed.connect(self.add_task)
-        self.complete_button.clicked.connect(self.mark_complete)
+        self.complete_button.clicked.connect(self.advance_status)
         self.task_table.itemSelectionChanged.connect(
             self.update_completion_button_text
         )
@@ -212,9 +223,7 @@ class TasksTab(QWidget):
                 task["id"]
             )
 
-            status_text = (
-                "Complete" if task["is_complete"] else "Pending"
-            )
+            status_text = task_status(task)
 
             self.task_table.setItem(row, 0, name_item)
             self.task_table.setItem(
@@ -227,9 +236,15 @@ class TasksTab(QWidget):
             assignee_item = QTableWidgetItem(task.get("assignee_name") or "Unassigned")
             assignee_item.setData(Qt.ItemDataRole.UserRole, task.get("assignee_id"))
             self.task_table.setItem(row, 3, assignee_item)
+            self.task_table.setItem(
+                row, 4, QTableWidgetItem(format_timestamp(task.get("assigned_at")))
+            )
+            self.task_table.setItem(
+                row, 5, QTableWidgetItem(format_timestamp(task.get("completed_at")))
+            )
             status_cell = QWidget()
             status_layout = vertical_layout(status_cell, margin=tokens.XS, spacing=0)
-            badge = StatusBadge(status_text, "success" if task["is_complete"] else "warning")
+            badge = StatusBadge(status_text, STATUS_TONES[status_text])
             status_layout.addWidget(badge, alignment=Qt.AlignmentFlag.AlignVCenter)
             status_cell.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             self.task_table.setCellWidget(row, 1, status_cell)
@@ -239,7 +254,9 @@ class TasksTab(QWidget):
         self.status_filter.setEnabled(True)
         self.update_completion_button_text()
         self.apply_filters()
-        self.progress_changed.emit(sum(task["is_complete"] for task in tasks), len(tasks))
+        self.progress_changed.emit(
+            sum(task_status(task) == "Completed" for task in tasks), len(tasks)
+        )
 
     def populate_student_selectors(self):
         previous_assignee = self.assignee_input.currentData()
@@ -276,11 +293,7 @@ class TasksTab(QWidget):
                 or (student_id == -1 and task_student is None)
                 or task_student == student_id
             )
-            matches_status = (
-                status == "all"
-                or (status == "complete" and task["is_complete"])
-                or (status == "pending" and not task["is_complete"])
-            )
+            matches_status = status == "all" or task_status(task) == status
             self.task_table.setRowHidden(row, not (matches_student and matches_status))
 
     def add_task(self):
@@ -340,32 +353,29 @@ class TasksTab(QWidget):
 
         self.load_tasks()
 
-    def mark_complete(self):
+    def selected_task(self):
         row = self.task_table.currentRow()
-
-        if row < 0 or self.project_id is None:
-            return
-
-        item = self.task_table.item(row, 0)
-
+        item = self.task_table.item(row, 0) if row >= 0 else None
         if item is None:
+            return None
+        task_id = item.data(Qt.ItemDataRole.UserRole)
+        return next((task for task in self.tasks if task["id"] == task_id), None)
+
+    def advance_status(self):
+        if self.project_id is None:
             return
 
-        task_id = item.data(Qt.ItemDataRole.UserRole)
-        task = next(
-            (task for task in self.tasks if task["id"] == task_id),
-            None,
-        )
+        task = self.selected_task()
         if task is None:
             return
 
+        next_status, _ = NEXT_STATUS[task_status(task)]
         try:
             self.api_client.update_task(
                 self.project_id,
-                task_id,
-                not task["is_complete"],
+                task["id"],
+                status=next_status,
             )
-
         except httpx.HTTPError as error:
             QMessageBox.warning(
                 self,
@@ -377,18 +387,9 @@ class TasksTab(QWidget):
         self.load_tasks()
 
     def update_completion_button_text(self):
-        row = self.task_table.currentRow()
-        item = self.task_table.item(row, 0) if row >= 0 else None
-        task = None
-        if item is not None:
-            task_id = item.data(Qt.ItemDataRole.UserRole)
-            task = next(
-                (task for task in self.tasks if task["id"] == task_id),
-                None,
-            )
-        self.complete_button.setText(
-            "Mark Incomplete" if task and task["is_complete"] else "Mark Complete"
-        )
+        task = self.selected_task()
+        status = task_status(task) if task else "To Do"
+        self.complete_button.setText(NEXT_STATUS[status][1])
 
     def set_project(self, project):
         self.project_id = project["id"]
